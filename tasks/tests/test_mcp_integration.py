@@ -43,16 +43,15 @@ async def test_full_lifecycle_and_denials(srv):
     async with cl(srv, "chatgpt") as req, cl(srv, "duet") as mgr, cl(srv, "worker") as w, \
             cl(srv, "codex") as rev, cl(srv, "owner") as own, cl(srv, "outsider") as out:
         # requester creates a structured task for the manager
-        t = await call(req, "create_task", task={
+        request = {
             "title": "Snowboard drill tracker MVP", "description": "track daily drills", "project": "demo-app",
             "priority": "P1", "owner_agent": "duet", "reviewer_agent": "codex", "requires_human_approval": True,
             "acceptance_criteria": [{"id": "AC1", "description": "unit tests pass"},
                                     {"id": "AC2", "description": "README updated"}],
-            "memory_refs": ["domains/snowboard", "projects/demo-app"], "idempotency_key": "req-1"})
+            "memory_refs": ["domains/snowboard", "projects/demo-app"], "idempotency_key": "req-1"}
+        t = await call(req, "create_task", task=request)
         tid = t["id"]
-        again = await call(req, "create_task", task={"title": "Snowboard drill tracker MVP",
-                                                     "description": "track daily drills",
-                                                     "project": "demo-app", "idempotency_key": "req-1"})
+        again = await call(req, "create_task", task=request)
         assert again["id"] == tid and again["idempotent_replay"]
 
         # manager assigns the executor

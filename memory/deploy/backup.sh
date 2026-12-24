@@ -12,7 +12,13 @@ docker compose exec -T memory git -C /data/memory bundle create - --all > "$OUT/
 docker compose exec -T memory git -C /data/memory bundle verify - < "$OUT/memory-$TS.bundle" >/dev/null 2>&1 \
   || git bundle verify "$OUT/memory-$TS.bundle" >/dev/null
 # config (token hashes, ACL) + state (oauth grants, owner pw hash, audit). Index is rebuildable, skipped.
-tar czf "$OUT/state-$TS.tar.gz" config/agents.yaml data/state/oauth.sqlite3 data/state/owner.json data/state/audit.jsonl 2>/dev/null || true
+FILES=(config/agents.yaml)
+for f in data/state/oauth.sqlite3 data/state/owner.json data/state/audit.jsonl; do
+  if [ -e "$f" ]; then FILES+=("$f"); fi      # the OAuth files exist only after they are first used
+done
+# tar also complains when a file only grew while it was read, so check the result: every file must be in the archive
+tar czf "$OUT/state-$TS.tar.gz" "${FILES[@]}" || true
+[ "$(tar tzf "$OUT/state-$TS.tar.gz" | wc -l)" -eq "${#FILES[@]}" ] || { echo "backup FAILED: state files missing" >&2; exit 1; }
 chmod 600 "$OUT"/*-"$TS".*
 find "$OUT" -type f -mtime +14 -delete
 echo "backup ok: $OUT/memory-$TS.bundle"

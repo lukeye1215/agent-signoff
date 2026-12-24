@@ -46,7 +46,7 @@ def get(c, task_id: str) -> dict:
     r = c.execute("SELECT * FROM tasks WHERE id=?", (task_id,)).fetchone()
     if not r:
         raise NotFound(f"task {task_id} not found")
-    return row_to_task(r)
+    return add_workers(c, [row_to_task(r)])[0]
 
 
 def find_idempotent(c, created_by: str, key: str) -> dict | None:
@@ -107,6 +107,23 @@ def audit(c, actor, client, channel, operation, task_id, ok, error_code=None, de
               (now_iso(), actor, client, channel, operation, task_id, 1 if ok else 0, error_code, (detail or "")[:500]))
 
 
-def query(c, where: list[str], params: list, order: str, limit: int) -> list[dict]:
-    sql = "SELECT * FROM tasks" + (" WHERE " + " AND ".join(where) if where else "") + f" ORDER BY {order} LIMIT ?"
-    return [row_to_task(r) for r in c.execute(sql, [*params, limit])]
+def add_workers(c, tasks: list[dict]) -> list[dict]:
+    """Add `_workers`: everyone who has started, reported on or submitted the task, not only the current executor.
+
+    Used by the review rules. Being named in another event (a manager's edit during the run) is not work.
+    """
+    if tasks:
+        found: dict[str, set] = {}
+        for r in c.execute("SELECT DISTINCT task_id, actor FROM task_events WHERE action IN ('start','progress','submit') "
+                           "AND task_id IN (SELECT value FROM json_each(?))", (dumps([t["id"] for t in tasks]),)):
+            found.setdefault(r["task_id"], set()).add(r["actor"])
+        for t in tasks:
+            t["_workers"] = found.get(t["id"], set())
+    return tasks
+
+
+def query(c, where: list[str], params: list, order: str) -> list[dict]:
+    sql = "SELECT * FROM tasks" + (" WHERE " + " AND ".join(where) if where else "") + f" ORDER BY {order}"
+    tasks = [row_to_task(r) for r in c.execute(sql, params)]
+    add_workers(c, [t for t in tasks if t["status"] in ("review", "awaiting_approval")])
+    return tasks

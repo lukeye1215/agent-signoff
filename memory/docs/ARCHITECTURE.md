@@ -26,6 +26,7 @@ Design choices, each for "simple, stable, transparent":
 | Decision | Why |
 |---|---|
 | Markdown files are the truth; SQLite is a cache | You can read/edit/grep/back up memory with any tool. `python -m app.cli reindex` rebuilds the index from files at any time (it also rebuilds on every start). |
+| Editing by hand is fine | On the next write to that note, or at the next start, a manual edit is committed as a new version by `human`. An agent that had read the older text gets a conflict. A file that cannot be parsed is skipped and shown as `unreadable`. |
 | git for every change | History, blame, diff, rollback for free. Agents never rewrite history; rollback = a new commit. |
 | One process, one write lock (thread lock + `flock`) | Plenty for one person's traffic; no lost updates even if two containers share the volume. |
 | Optimistic lock via `version` in front matter | Agents can't silently overwrite each other; conflicts are explicit and carry who/when. |
@@ -64,10 +65,10 @@ title: Demo app
 scope: project            # global | domain | project | event | index
 domain: python
 status: active            # active | archived  (no delete)
-version: 7                # +1 on every write; used for optimistic locking
+version: 7                # +1 on every write and manual edit; used for optimistic locking
 created_at: '2026-11-20T10:00:00+09:00'
 updated_at: '2026-12-03T19:40:00+09:00'
-source: wrap_up:claude-code   # mcp:<agent> | wrap_up:<agent> | proposal:<id> by <agent> | rollback:<commit> | seed
+source: wrap_up:claude-code   # mcp:<agent> | wrap_up:<agent> | proposal:<id> by <agent> | rollback:<commit> | manual edit | seed
 author_agent: claude-code     # last writer (git log has all of them)
 keywords: [demo, app]  # routing hints for get_context
 summary: Phase 1 done
@@ -135,5 +136,5 @@ Human-only (CLI, needs shell access to the server): approve/reject proposals, ro
 
 - **No delete**: there is no delete tool; empty content is refused; `status: archived` hides a file from default listing; git keeps everything.
 - **Secret guard**: writes and proposals containing private keys, `sk-…`, `AKIA…`, `ghp_…`, `xox?-…`, `AIza…`, or `password/api_key/token/密码 = …` are refused. It is a tripwire, not DLP — company confidential material is a policy rule in `global/rules`.
-- **Audit**: every tool call (success and failure) → `data/state/audit.jsonl`.
+- **Audit**: every tool call by an identified agent (success and failure) → `data/state/audit.jsonl`.
 - **Errors**: expected errors are returned verbatim to the agent; unexpected ones are logged and returned as "internal error" (no stack traces to clients).

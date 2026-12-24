@@ -1,7 +1,7 @@
 """Unit tests of the service layer: creation, validation, state machine, versions, deps, retries, approval, ACL."""
 import pytest
 
-from taskos import service as S
+from taskos import database, service as S
 from taskos.errors import (DependencyNotMet, IdempotencyConflict, InvalidTransition, NotFound, PermissionDenied,
                            ValidationFailed, VersionConflict)
 from taskos.models import ReviewInput, SubmitResult, TaskCreate, TaskFields
@@ -15,10 +15,6 @@ def mk(A, who="chatgpt", **kw):
                 assigned_to="worker", reviewer_agent="codex", owner_agent="duet", acceptance_criteria=AC)
     base.update(kw)
     return S.create_task(A[who], TaskCreate(**base))
-
-
-def ev(t):
-    return S.get_task(A_owner, t)["version"]
 
 
 def submit(A, tid, who="worker"):
@@ -304,3 +300,130 @@ def test_retry_limit_needs_the_owner(A):
     S.update_task(A["owner"], tid, v(), TaskFields(max_retries=1))
     to_review(A, tid)
     assert review(A, tid, "pass")["status"] in ("completed", "awaiting_approval")
+
+
+# ---------------------------------------------------------------- v0.1.2
+def get(A, tid):
+    return S.get_task(A["owner"], tid)
+
+
+def started_long_ago(tid):
+    with database.write_tx() as c:
+        c.execute("UPDATE tasks SET started_at='2000-01-01T00:00:00Z' WHERE id=?", (tid,))
+
+
+def start(A, tid, who="worker"):
+    r = S.claim_task(A[who], tid, get(A, tid)["version"])
+    return S.start_task(A[who], tid, r["version"])
+
+
+def hand_over(A, tid, to, **kw):
+    """The worker reports a blocker and the manager gives the task to someone else."""
+    S.report_progress(A["worker"], tid, "stuck", state="blocked", blocker="help")
+    S.reassign_task(A["duet"], tid, get(A, tid)["version"], "other agent takes over", assigned_to=to,
+                    confirm_previous_executor_stopped=True, **kw)
+
+
+def test_task_can_continue_after_max_runtime(A):
+    tid = mk(A, max_runtime_seconds=60)["id"]
+    start(A, tid); started_long_ago(tid)
+    assert get(A, tid)["status"] == "stalled"
+    assert S.renew_lease(A["worker"], tid)["status"] == "running"
+    assert get(A, tid)["status"] == "running"  # used to stall again at once
+    started_long_ago(tid)
+    assert get(A, tid)["status"] == "stalled"  # the limit still works
+
+
+def test_max_runtime_starts_anew_for_the_next_worker(A):
+    tid = mk(A, max_runtime_seconds=60)["id"]
+    start(A, tid); started_long_ago(tid)
+    S.reassign_task(A["duet"], tid, get(A, tid)["version"], "worker stopped", assigned_to="codex", reviewer_agent="duet",
+                    confirm_previous_executor_stopped=True)
+    start(A, tid, "codex")
+    assert get(A, tid)["status"] == "running"
+
+
+def test_renewing_early_does_not_extend_max_runtime(A):
+    tid = mk(A, max_runtime_seconds=3600)["id"]
+    start(A, tid)
+    before = get(A, tid)["started_at"]
+    with database.write_tx() as c:
+        c.execute("UPDATE tasks SET started_at=? WHERE id=?", (database.plus(-600), tid))
+    S.renew_lease(A["worker"], tid)
+    assert get(A, tid)["started_at"] < before
+
+
+@pytest.mark.parametrize("field,value", [("acceptance_criteria", [{"id": "AC1", "description": "something else"}]),
+                                         ("description", "other"), ("constraints", ["new"])])
+def test_request_is_fixed_while_it_is_judged(A, field, value):
+    tid = mk(A, requires_human_approval=True)["id"]
+    to_review(A, tid)
+    for status in ("review", "awaiting_approval"):
+        t = get(A, tid)
+        assert t["status"] == status
+        with pytest.raises(InvalidTransition, match=field):
+            S.update_task(A["duet"], tid, t["version"], TaskFields.model_validate({field: value}))
+        # the same value, and fields that are not part of the request, are fine
+        S.update_task(A["duet"], tid, t["version"], TaskFields.model_validate({field: t[field], "priority": "P0"}))
+        if status == "review":
+            review(A, tid, "pass")
+
+
+def test_earlier_worker_cannot_review_the_successor(A):
+    tid = mk(A)["id"]
+    start(A, tid)
+    hand_over(A, tid, "codex", reviewer_agent="worker")
+    start(A, tid, "codex"); submit(A, tid, "codex")
+    assert "review" not in S.get_task(A["worker"], tid)["available_actions"]
+    assert tid not in [t["id"] for t in S.get_my_tasks(A["worker"])["to_review"]]
+    with pytest.raises(PermissionDenied, match="before it was reassigned"):
+        review(A, tid, "pass", who="worker")
+    assert review(A, tid, "pass", who="owner")["status"] == "completed"
+
+
+def test_managing_a_running_task_is_not_working_on_it(A):
+    """An edit during the run is also logged with the status 'running'; it must not disqualify the reviewer."""
+    tid = mk(A, reviewer_agent="duet")["id"]
+    start(A, tid)
+    S.update_task(A["duet"], tid, get(A, tid)["version"], TaskFields(next_action="look at the tests"))
+    submit(A, tid)
+    assert "_workers" not in S.get_task(A["duet"], tid)
+    assert review(A, tid, "pass", who="duet")["status"] == "completed"
+
+
+def test_summary_hides_tasks_the_caller_cannot_open(A):
+    hidden = mk(A, who="dot", title="private", project=None, category="learning", owner_agent=None, assigned_to=None,
+                reviewer_agent=None)["id"]
+    tid = mk(A, dependency_ids=[hidden])["id"]
+    mk(A, who="dot", title="private child", project=None, category="learning", owner_agent=None, assigned_to=None,
+       reviewer_agent=None, parent_task_id=tid)
+    s = S.get_task_summary(A["chatgpt"], tid)
+    assert s["dependencies"] == [{"id": hidden, "title": None, "status": None}] and s["subtasks"] == []
+    s = S.get_task_summary(A["owner"], tid)
+    assert s["dependencies"][0]["title"] == "private" and s["subtasks"][0]["title"] == "private child"
+
+
+def test_a_retry_must_be_the_same_request(A):
+    a = mk(A, idempotency_key="k9")
+    for change in (dict(requires_human_approval=True), dict(acceptance_criteria=[]), dict(assigned_to="codex")):
+        with pytest.raises(IdempotencyConflict):
+            mk(A, idempotency_key="k9", **change)
+    # an edit in between does not turn an honest retry into a conflict
+    S.update_task(A["duet"], a["id"], a["version"], TaskFields(title="Better title"))
+    assert mk(A, idempotency_key="k9")["idempotent_replay"]
+
+
+def test_no_row_limit_before_the_permission_filter(A):
+    mine = mk(A)["id"]
+    with database.write_tx() as c:
+        c.executemany("INSERT INTO tasks (id, title, priority, status, created_by, created_at, updated_at) "
+                      "VALUES (?, 'x', 'P2', 'draft', 'dot', '2099', '2099')", [(f"T{i}",) for i in range(5001)])
+    assert [t["id"] for t in S.list_tasks(A["chatgpt"])["items"]] == [mine]
+
+
+def test_repeating_criteria_without_the_default_is_no_change(A):
+    tid = mk(A)["id"]
+    to_review(A, tid)
+    same = [{k: v for k, v in c.items() if k != "required" or not v} for c in get(A, tid)["acceptance_criteria"]]
+    S.update_task(A["duet"], tid, get(A, tid)["version"], TaskFields(acceptance_criteria=same, priority="P0"))
+    assert all("required" in c for c in get(A, tid)["acceptance_criteria"])

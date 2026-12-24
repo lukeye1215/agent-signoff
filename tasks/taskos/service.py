@@ -6,6 +6,7 @@ by `run()`.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import sqlite3
 from datetime import timezone
@@ -53,6 +54,12 @@ def _settings():
     return config.load_settings()
 
 
+def _runtime_used_up(t: dict) -> bool:
+    """`started_at` is the start of the current run: every claim, start and resume after this limit begins a new one."""
+    return bool(t["max_runtime_seconds"] and t["started_at"]
+                and (utcnow() - parse_iso(t["started_at"])).total_seconds() > t["max_runtime_seconds"])
+
+
 def sweep(c) -> int:
     """Expired lease or exceeded runtime -> 'stalled'. Never assume the executor stopped."""
     now = now_iso()
@@ -65,10 +72,8 @@ def sweep(c) -> int:
         reason = None
         if t["lease_expires_at"] and t["lease_expires_at"] < now:
             reason = f"lease expired at {t['lease_expires_at']}"
-        elif t["status"] == "running" and t["max_runtime_seconds"] and t["started_at"]:
-            started = parse_iso(t["started_at"])
-            if (utcnow() - started).total_seconds() > t["max_runtime_seconds"]:
-                reason = f"max_runtime_seconds={t['max_runtime_seconds']} exceeded"
+        elif t["status"] == "running" and _runtime_used_up(t):
+            reason = f"max_runtime_seconds={t['max_runtime_seconds']} exceeded"
         if not reason:
             continue
         to = transition("lease_expired", t["status"])
@@ -136,7 +141,7 @@ def _check_deps(c, task_id: str | None, dep_ids: list[str], parent_id: str | Non
 def _fields_dict(m: TaskFields, exclude_unset: bool = True) -> dict:
     d = m.model_dump(exclude_unset=exclude_unset)
     if "acceptance_criteria" in d and d["acceptance_criteria"] is not None:
-        d["acceptance_criteria"] = [dict(x) for x in d["acceptance_criteria"]]
+        d["acceptance_criteria"] = [x.model_dump() for x in m.acceptance_criteria]  # always with `required`
     if "due_at" in d:
         d["due_at"] = iso(d["due_at"].replace(tzinfo=d["due_at"].tzinfo or timezone.utc)) if d["due_at"] else None
     return d
@@ -145,6 +150,10 @@ def _fields_dict(m: TaskFields, exclude_unset: bool = True) -> dict:
 # Fields that null clears. For every other field null is refused: it is not a value, and must never act like one
 # (a null `requires_human_approval` used to be stored as false).
 CLEARABLE = {"category", "project", "parent_task_id", "max_runtime_seconds", "budget", "due_at", "next_action"}
+
+
+# What the worker was asked for. Fixed while a result is being reviewed or approved.
+REQUEST_FIELDS = {"description", "objectives", "non_goals", "constraints", "acceptance_criteria"}
 
 
 def _retries_used_up(t: dict) -> bool:
@@ -197,7 +206,7 @@ def actions_for(agent: Agent, t: dict) -> list[str]:
 
 
 def _view(agent: Agent, t: dict) -> dict:
-    return {**t, "available_actions": actions_for(agent, t)}
+    return {**{k: v for k, v in t.items() if not k.startswith("_")}, "available_actions": actions_for(agent, t)}
 
 
 # ---------------------------------------------------------------- create / read
@@ -216,7 +225,7 @@ def create_task(actor: Agent, data: TaskCreate) -> dict:
         if data.idempotency_key:
             existing = repo.find_idempotent(c, actor.name, data.idempotency_key)
             if existing:
-                return _replay(actor, existing, data)
+                return _replay(c, actor, existing, data)
         _check_deps(c, None, data.dependency_ids or [], data.parent_task_id)
         task_id = repo.new_task_id()
         row = {
@@ -239,16 +248,26 @@ def create_task(actor: Agent, data: TaskCreate) -> dict:
         except sqlite3.IntegrityError:
             existing = repo.find_idempotent(c, actor.name, data.idempotency_key or "")
             if existing:
-                return _replay(actor, existing, data)
+                return _replay(c, actor, existing, data)
             raise
         repo.add_event(c, task_id, actor.name, "create", None, row["status"], 1,
-                       {"title": data.title, "assigned_to": data.assigned_to, "reviewer_agent": data.reviewer_agent})
+                       {"title": data.title, "assigned_to": data.assigned_to, "reviewer_agent": data.reviewer_agent,
+                        **({"request_sha256": _request_hash(data)} if data.idempotency_key else {})})
         t = repo.get(c, task_id)
     return {"id": t["id"], "version": t["version"], "status": t["status"], "idempotent_replay": False}
 
 
-def _replay(actor: Agent, existing: dict, data: TaskCreate) -> dict:
-    same = (existing["title"] == data.title and existing["description"] == (data.description or "")
+def _request_hash(data: TaskCreate) -> str:
+    body = data.model_dump(mode="json", exclude={"idempotency_key"}, exclude_defaults=True)
+    return hashlib.sha256(json.dumps(body, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+
+
+def _replay(c, actor: Agent, existing: dict, data: TaskCreate) -> dict:
+    """A retry must be the same request in every field. The task itself may have been edited since, so compare with
+    the hash stored when it was created (tasks from before v0.1.2 have none: compare the main fields)."""
+    r = c.execute("SELECT detail FROM task_events WHERE task_id=? AND action='create'", (existing["id"],)).fetchone()
+    stored = json.loads(r["detail"] or "{}").get("request_sha256") if r else None
+    same = stored == _request_hash(data) if stored else (existing["title"] == data.title and existing["description"] == (data.description or "")
             and existing["project"] == data.project)
     if not same:
         raise IdempotencyConflict(f"idempotency_key '{data.idempotency_key}' was already used by agent "
@@ -265,11 +284,11 @@ def get_task(actor: Agent, task_id: str) -> dict:
     return _view(actor, t)
 
 
-def _visible(actor: Agent, where=None, params=None, order="updated_at DESC", limit=5000) -> list[dict]:
+def _visible(actor: Agent, where=None, params=None, order="updated_at DESC") -> list[dict]:
     with write_tx() as c:
         sweep(c)
     with read() as c:
-        rows = repo.query(c, where or [], params or [], order, limit)
+        rows = repo.query(c, where or [], params or [], order)
     return [t for t in rows if policies.can_view(actor, t)]
 
 
@@ -376,6 +395,11 @@ def update_task(actor: Agent, task_id: str, expected_version: int, changes: Task
         policies.check_edit(a, t, set(fields))
         if t["status"] in TERMINAL:
             raise InvalidTransition(f"task {t['id']} is {t['status']}; it can no longer be edited")
+        now = {**t, "acceptance_criteria": [{"required": True, **x} for x in t["acceptance_criteria"]]}
+        moved = sorted(k for k in REQUEST_FIELDS & set(fields) if fields[k] != now[k])
+        if moved and t["status"] in ("review", "awaiting_approval"):
+            raise InvalidTransition(f"{moved} cannot change while the task is '{t['status']}': the result is being judged "
+                                    "against them. Send the task back first.")
         if t["requires_human_approval"] and not fields.get("requires_human_approval", True) and not a.is_owner:
             raise PermissionDenied("only the owner may remove the human-approval requirement")
         if _retries_used_up(t) and fields.get("max_retries", t["max_retries"]) != t["max_retries"] and not a.is_owner:
@@ -402,6 +426,7 @@ def claim_task(actor: Agent, task_id: str, expected_version: int, lease_seconds:
             if open_:
                 raise DependencyNotMet(f"dependencies not completed: {open_}", open_dependencies=open_)
         return ({"claimed_by": actor.name, "claimed_at": now_iso(), "lease_expires_at": plus(lease_seconds),
+                 "started_at": None,
                  "assigned_to": t["assigned_to"] or actor.name, "blocker": None, "stalled_from": None},
                 "claim", {"lease_seconds": lease_seconds})
     r = _mutate(actor, task_id, expected_version, "claim", policies.check_claim, apply)
@@ -419,10 +444,7 @@ def _lease(s: int | None) -> int:
 def start_task(actor: Agent, task_id: str, expected_version: int) -> dict:
     def apply(c, t):
         _check_retries(t)
-        f = {"blocker": None}
-        if not t["started_at"]:
-            f["started_at"] = now_iso()
-        return f, "start", {}
+        return {"blocker": None, "started_at": now_iso()}, "start", {}
     return _mutate(actor, task_id, expected_version, "start", policies.check_executor, apply)
 
 
@@ -460,8 +482,7 @@ def report_progress(actor: Agent, task_id: str, summary: str, completed_items: l
             if t["status"] in ("claimed", "blocked"):
                 _check_retries(t)
                 sm = "start"
-                if not t["started_at"]:
-                    f["started_at"] = now_iso()
+                f["started_at"] = now_iso()
         return f, sm, {"summary": summary[:500], "completed_items": (completed_items or [])[:30],
                        "next_action": next_action, "blocker": blocker, "progress": progress}
     return _mutate(actor, task_id, expected_version, "progress", policies.check_executor, apply,
@@ -476,6 +497,8 @@ def renew_lease(actor: Agent, task_id: str, lease_seconds: int = DEFAULT_LEASE,
         f = {"lease_expires_at": plus(lease_seconds)}
         if t["status"] == "stalled":
             f.update(stalled_from=None, blocker=None)
+            if _runtime_used_up(t):  # the executor has checked in: it gets one more max_runtime_seconds
+                f["started_at"] = now_iso()
             return f, ("resume_running" if t["stalled_from"] == "running" else "resume_claimed"), {"resumed": True}
         if t["status"] not in ("claimed", "running", "blocked"):
             raise LeaseError(f"task {t['id']} is '{t['status']}'; there is no lease to renew")
@@ -628,11 +651,13 @@ def get_task_summary(actor: Agent, task_id: str) -> dict:
     t = get_task(actor, task_id)
     with read() as c:
         evs = repo.events(c, task_id, 50)
-        children = [dict(r) for r in c.execute("SELECT id, title, status FROM tasks WHERE parent_task_id=?",
-                                               (task_id,))]
-        deps = [dict(r) for r in c.execute(
-            f"SELECT id, title, status FROM tasks WHERE id IN ({','.join('?' * len(t['dependency_ids']))})",
-            t["dependency_ids"])] if t["dependency_ids"] else []
+        def brief(x):
+            return {k: x[k] for k in ("id", "title", "status")}
+        children = [brief(x) for x in repo.query(c, ["parent_task_id=?"], [task_id], "created_at")
+                    if policies.can_view(actor, x)]
+        # the ids are part of this task; what is behind them is shown only to those who may open that task
+        deps = [brief(x) if policies.can_view(actor, x) else {"id": x["id"], "title": None, "status": None}
+                for x in (repo.get(c, d) for d in t["dependency_ids"])]
     progress = [e for e in evs if e["action"] == "progress"][-5:]
     return {
         "id": t["id"], "title": t["title"], "status": t["status"], "priority": t["priority"],

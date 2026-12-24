@@ -24,7 +24,7 @@
 ## Data model (table `tasks`)
 Task fields plus `stalled_from`, `allow_self_review`, `last_review` (JSON), `result` (JSON: implementation, commits, PRs, test_report, unfinished), `cancel_reason`. JSON columns are validated by Pydantic on the way in. Times are UTC ISO strings; the dashboard shows the browser's time zone.
 
-Other tables: `task_events` (domain history, append-only), `audit_log` (every call incl. denials), `sessions` (hashed dashboard sessions), `schema_migrations`. OAuth state is in `data/state/oauth.sqlite3`.
+Other tables: `task_events` (domain history, append-only), `audit_log` (every call by an identified agent, incl. denials; requests with an invalid token are refused earlier and are not listed), `sessions` (hashed dashboard sessions), `schema_migrations`. OAuth state is in `data/state/oauth.sqlite3`.
 
 ## State machine
 ```
@@ -42,9 +42,9 @@ Exact table: `taskos/state_machine.py`.
 ## Concurrency & reliability
 - Every write: `BEGIN IMMEDIATE` (SQLite serialises writers) + `UPDATE … WHERE id=? AND version=?` (CAS). The version is also checked early for a clear `VERSION_CONFLICT`.
 - **Atomic claim**: status, reservation, dependencies and version are checked inside the same transaction. Tested with 2 and 8 concurrent claimers: exactly one wins.
-- **Idempotent create**: unique index `(created_by, idempotency_key)`. The same payload returns the existing task (`idempotent_replay: true`); a different payload returns `IDEMPOTENCY_CONFLICT`.
+- **Idempotent create**: unique index `(created_by, idempotency_key)`. The same payload returns the existing task (`idempotent_replay: true`); a payload that differs in any field returns `IDEMPOTENCY_CONFLICT`.
 - **Leases**: `claim` sets `lease_expires_at` (60 s–4 h, default 30 min). Before every operation, `sweep()` marks expired leases, or running tasks over `max_runtime_seconds`, as **stalled**. It never assumes the executor stopped:
-  - the original executor's `renew_lease` resumes the task;
+  - the original executor's `renew_lease` resumes the task. After `max_runtime_seconds` this also starts a new run of that length, so the limit makes a long-running executor check in; it is not a hard stop. `started_at` is the start of the current run;
   - a manager or owner can hand it to someone else only with `confirm_previous_executor_stopped=true`;
   - nobody else can claim a stalled task. This prevents two executors working on the same repo.
 - **Bounded retries**: `request_revision` increments `retry_count`. Above `max_retries` the task becomes `blocked`; only the owner can raise the limit (Edit task in the dashboard) so that work continues.

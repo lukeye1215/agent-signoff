@@ -17,6 +17,7 @@ import fnmatch
 import hashlib
 import hmac
 import os
+import tempfile
 import threading
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -115,3 +116,18 @@ def load_settings() -> Settings:
         s = Settings(agents=agents, oauth_redirect_hosts=list(raw.get("oauth_redirect_hosts") or []))
         _cache[key] = (mtime, s)
         return s
+
+
+def save_raw(raw: dict) -> None:
+    """Replace agents.yaml in one step, so that a request never reads a half-written file and sees no agents."""
+    text = yaml.safe_dump(raw, allow_unicode=True, sort_keys=False)
+    CONFIG_FILE.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        fd, tmp = tempfile.mkstemp(dir=CONFIG_FILE.parent, prefix=".agents-")
+    except PermissionError:  # only the file itself is writable
+        CONFIG_FILE.write_text(text)
+        return
+    with os.fdopen(fd, "w") as f:
+        f.write(text)
+    os.chmod(tmp, CONFIG_FILE.stat().st_mode & 0o777 if CONFIG_FILE.exists() else 0o600)
+    os.replace(tmp, CONFIG_FILE)

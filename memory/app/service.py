@@ -9,7 +9,6 @@ Write rules
 from __future__ import annotations
 
 import re
-import shutil
 from datetime import datetime
 from pathlib import Path
 
@@ -37,6 +36,12 @@ def init_storage() -> None:
             (root / d / ".gitkeep").touch()
         files.git("add", "-A")
         files.git("commit", "-q", "--author=human <human@memory.local>", "-m", "seed memory", check=False)
+    with files.write_lock():
+        for mid in files.uncommitted():
+            try:
+                _keep_manual_edit(mid)
+            except (MemoryError_, RuntimeError) as e:
+                files.log.warning("manual edit of %s was not committed: %s", mid, e)
     search.rebuild()
 
 
@@ -62,8 +67,19 @@ def estimate_tokens(text: str) -> int:
     return cjk + (len(text) - cjk) // 4 + 1
 
 
-def _commit_doc(path: Path, agent_name: str, msg: str) -> str:
-    return files.commit([path], agent_name, msg)
+def _keep_manual_edit(mid: str) -> None:
+    """Commit a change that a person made in the file itself, as a new version. So an agent that read the note before
+    gets a conflict instead of overwriting it, and git keeps the text. Call with write_lock held."""
+    path = files.id_to_path(mid)
+    if not path.exists() or not files.git("status", "--porcelain", "--", f"{mid}.md").strip():
+        return
+    doc = files.load_doc(mid)
+    now = files.now_iso()
+    version = max(doc.version, files.committed_version(path) + 1)
+    meta = {"scope": files.scope_of(mid), "status": "active", "created_at": now, **doc.meta,
+            "id": mid, "version": version, "updated_at": now, "author_agent": "human", "source": "manual edit"}
+    files.save({path: files.dump(meta, doc.body)}, "human", f"[human] manual edit {mid} -> v{version}")
+    search.upsert(files.load_doc(mid))
 
 
 def _write_doc(agent_name: str, mid: str, body: str, *, mode: str, expected_version: int | None,
@@ -73,6 +89,7 @@ def _write_doc(agent_name: str, mid: str, body: str, *, mode: str, expected_vers
     meta_updates = {k: v for k, v in (meta_updates or {}).items() if v is not None}
     files.check_no_secrets(str(meta_updates))
     with files.write_lock():
+        _keep_manual_edit(mid)
         cur = files.load_doc(mid)
         cur_v = cur.version if cur else 0
         if cur is None:
@@ -103,8 +120,8 @@ def _write_doc(agent_name: str, mid: str, body: str, *, mode: str, expected_vers
         else:
             new_body = body
         path = files.id_to_path(mid)
-        files.atomic_write(path, files.dump(meta, new_body))
-        commit = _commit_doc(path, agent_name, f"[{agent_name}] {action} {mid} -> v{cur_v + 1} ({source})")
+        commit = files.save({path: files.dump(meta, new_body)}, agent_name,
+                            f"[{agent_name}] {action} {mid} -> v{cur_v + 1} ({source})")
         doc = files.load_doc(mid)
         search.upsert(doc)
     return {"id": mid, "version": doc.version, "commit": commit, "created": cur is None}
@@ -165,9 +182,7 @@ def read_memory(agent: Agent, memory_id: str, at_commit: str | None = None) -> d
 def search_memory(agent: Agent, query: str, limit: int = 10, scope: str | None = None) -> list[dict]:
     limit = max(1, min(int(limit), 50))
     out = []
-    for mid, score in search.search(query, limit * 4):
-        if not agent.can_read(mid) or (scope and files.scope_of(mid) != scope):
-            continue
+    for mid, score in search.search(query, lambda m: agent.can_read(m) and (not scope or files.scope_of(m) == scope)):
         doc = files.try_load_doc(mid)
         if not doc:
             continue
@@ -240,7 +255,7 @@ def get_context(agent: Agent, task: str, token_budget: int = 4000, project: str 
             bump(mid, 4, "name match")
         if project and slug == project:
             bump(mid, 50, "requested project")
-    for rank, (mid, _s) in enumerate(search.search(task, 8)):
+    for rank, (mid, _s) in enumerate(search.search(task, agent.can_read)[:8]):
         if mid != ROOT_ID and not mid.startswith("global/"):
             bump(mid, 1.5 - rank * 0.15, "full-text match")
 
@@ -320,8 +335,7 @@ def propose_memory(agent: Agent, memory_id: str, content: str, reason: str, mode
             "base_version": cur.version if cur else 0}
     path = _proposal_path("pending", pid)
     with files.write_lock():
-        files.atomic_write(path, files.dump(meta, content))
-        files.commit([path], agent.name, f"[{agent.name}] propose {mid} ({pid})")
+        files.save({path: files.dump(meta, content)}, agent.name, f"[{agent.name}] propose {mid} ({pid})")
     return {"proposal_id": pid, "target": mid, "status": "pending", "base_version": meta["base_version"],
             "note": "Queued for human approval (python -m app.cli proposals approve <id>)."}
 
@@ -345,6 +359,8 @@ def decide_proposal(pid: str, approve: bool, reviewer: str = "human", note: str 
     result = {}
     if approve:
         target = meta["target"]
+        with files.write_lock():
+            _keep_manual_edit(target)
         cur = files.load_doc(target)
         cur_v = cur.version if cur else 0
         if cur_v != meta["base_version"] and not force:
@@ -356,10 +372,8 @@ def decide_proposal(pid: str, approve: bool, reviewer: str = "human", note: str 
                 decided_at=files.now_iso(), decision_note=note)
     dst = _proposal_path("approved" if approve else "rejected", pid)
     with files.write_lock():
-        dst.parent.mkdir(parents=True, exist_ok=True)
-        files.atomic_write(dst, files.dump(meta, body))
-        src.unlink()
-        files.commit([src, dst], reviewer, f"[{reviewer}] {'approve' if approve else 'reject'} {pid}")
+        files.save({dst: files.dump(meta, body), src: None}, reviewer,
+                   f"[{reviewer}] {'approve' if approve else 'reject'} {pid}")
     return {"proposal_id": pid, "status": meta["status"], **result}
 
 

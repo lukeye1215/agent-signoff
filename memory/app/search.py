@@ -11,6 +11,7 @@ from __future__ import annotations
 import re
 import sqlite3
 import threading
+from collections.abc import Callable
 
 from app import config, files
 
@@ -87,16 +88,17 @@ def _fts_query(q: str) -> str:
     return " OR ".join('"' + " ".join(_prep(t).split()) + '"' for t in _terms(q))
 
 
-def search(q: str, limit: int = 10) -> list[tuple[str, float]]:
-    """Returns [(id, score)] best first. Caller filters by permission."""
+def search(q: str, allowed: Callable[[str], bool]) -> list[tuple[str, float]]:
+    """Returns [(id, score)] of all matches that pass `allowed`, best first. There is no limit before the filter:
+    otherwise many matches the caller may not read would push out the ones it may."""
     fq = _fts_query(q)
     if not fq:
         return []
     with _lock, _conn() as c:
         rows = c.execute(
             "SELECT id, bm25(docs, 0, 0, 0, 0, 5.0, 3.0, 1.0) AS s FROM docs WHERE docs MATCH ? "
-            "ORDER BY s LIMIT ?", (fq, limit)).fetchall()
-    return [(r[0], -float(r[1])) for r in rows]
+            "ORDER BY s", (fq,)).fetchall()
+    return [(r[0], -float(r[1])) for r in rows if allowed(r[0])]
 
 
 def snippet(body: str, q: str, width: int = 90) -> str:

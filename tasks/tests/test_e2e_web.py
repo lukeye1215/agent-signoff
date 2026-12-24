@@ -173,3 +173,34 @@ def test_mobile_layout(srv, browser):
 
 def test_dashboard_requires_login(srv):
     assert httpx.get(srv.base + "/api/dashboard").status_code == 401
+
+
+def test_edit_form_sends_only_what_changed(srv, browser):
+    owner = {"Authorization": f"Bearer {TOKENS['owner']}"}
+    crit = [{"id": "SPEED", "description": "It is fast", "required": False}, {"id": "AC1", "description": "It works", "required": True}]
+    r = httpx.post(srv.base + "/api/tasks", headers=owner, json={
+        "title": "E2E: criteria", "project": "demo-app", "objectives": ["two\nlines"], "acceptance_criteria": crit})
+    assert r.status_code == 201, r.text
+    tid = r.json()["id"]
+    page = browser.new_page()
+    page.goto(srv.base + "/")
+    page.fill("#pw", PW)
+    page.click("button[type=submit]")
+    page.wait_for_selector("h1:has-text('Overview')")
+
+    def edit(**fields):
+        page.goto(srv.base + f"/#/task/{tid}")
+        page.reload()
+        page.click("button:has-text('Edit task')")
+        for name, value in fields.items():
+            page.fill(f"[name={name}]", value)
+        with page.expect_response(lambda x: x.request.method == "PATCH") as res:
+            page.click("button:has-text('Save changes')")
+        assert res.value.status == 200, res.value.text()
+        return httpx.get(srv.base + f"/api/tasks/{tid}", headers=owner).json()
+    t = edit(title="E2E: new title")
+    assert t["title"] == "E2E: new title" and t["acceptance_criteria"] == crit and t["objectives"] == ["two\nlines"]
+    t = edit(acceptance_criteria="It is very fast\nIt works\nIt has docs")
+    assert t["acceptance_criteria"] == [{**crit[0], "description": "It is very fast"}, crit[1],
+                                        {"id": "AC2", "description": "It has docs", "required": True}]
+    page.close()

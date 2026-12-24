@@ -148,6 +148,14 @@ class MemoryAuth(OAuthProvider):
             raise RegistrationError(error="invalid_redirect_uri",
                                     error_description=f"redirect URI host not on allowlist: {bad}")
         with _lock, _db() as c:
+            now = time.time()
+            if c.execute("SELECT COUNT(*) FROM clients").fetchone()[0] >= MAX_CLIENTS:
+                # anyone may register, so make room: drop the oldest client that no one has connected
+                c.execute("""DELETE FROM clients WHERE client_id = (SELECT client_id FROM clients WHERE created_at < ?
+                    AND client_id NOT IN (SELECT client_id FROM tokens WHERE expires_at > ?)
+                    AND client_id NOT IN (SELECT client_id FROM codes WHERE expires_at > ?)
+                    AND client_id NOT IN (SELECT client_id FROM pending WHERE expires_at > ?)
+                    ORDER BY created_at LIMIT 1)""", (now - PENDING_TTL, now, now, now))
             if c.execute("SELECT COUNT(*) FROM clients").fetchone()[0] >= MAX_CLIENTS:
                 raise RegistrationError(error="invalid_client_metadata",
                                         error_description="client registration limit reached")
@@ -256,7 +264,7 @@ class MemoryAuth(OAuthProvider):
         with _lock, _db() as c:
             row = c.execute("SELECT agent, resource, pair_hash FROM tokens WHERE token_hash=? AND kind='refresh'",
                             (_h(refresh_token.token),)).fetchone()
-            if not row:
+            if not row or row[0] not in _oauth_agents():
                 raise TokenError("invalid_grant", "refresh token revoked")
             # rotate: old access token dies, old refresh token is kept as 'rotated' to detect reuse
             c.execute("DELETE FROM tokens WHERE token_hash=?", (row[2],))
@@ -274,6 +282,8 @@ class MemoryAuth(OAuthProvider):
             row = c.execute("SELECT client_id, agent, scopes, resource, expires_at FROM tokens "
                             "WHERE token_hash=? AND kind='access'", (_h(token),)).fetchone()
         if not row or row[4] < time.time() or not self.resource_ok(row[3]):
+            return None
+        if row[1] not in _oauth_agents():  # `oauth: true` was removed (or the agent became an owner) after consent
             return None
         return AccessToken(token=token, client_id=row[0], scopes=row[2].split(), expires_at=int(row[4]),
                            resource=row[3], claims={"agent": row[1]})

@@ -42,8 +42,7 @@ def cmd_add_agent(a):
     if a.no_propose:
         entry["propose"] = False
     cfg["agents"][a.name] = entry
-    config.CONFIG_FILE.parent.mkdir(parents=True, exist_ok=True)
-    config.CONFIG_FILE.write_text(yaml.safe_dump(cfg, allow_unicode=True, sort_keys=False))
+    config.save_raw(cfg)
     if a.oauth_only:
         print(f"agent '{a.name}' {'updated' if existed else 'added'} (OAuth only: pick it on the consent page).")
     else:

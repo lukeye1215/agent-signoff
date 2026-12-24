@@ -305,3 +305,88 @@ def test_note_broken_after_indexing_is_skipped(env):
     files.id_to_path("domains/bad").write_bytes(b"---\ntitle: [oops\n---\nhello")
     assert service.search_memory(a, "penguins") == []
     assert "domains/bad" not in [n["id"] for n in service.get_context(a, "penguins")["loaded"]]
+
+
+# ---------------------------------------------------------------- v0.1.2
+def in_git(text):
+    return bool(files.git("log", "--all", "-S", text, "--oneline").strip())
+
+
+def test_manual_edit_is_not_overwritten(env):
+    a = env["claude-code"]
+    v = service.update_memory(a, "domains/n", "first", expected_version=0)["version"]
+    path = files.id_to_path("domains/n")
+    path.write_text(path.read_text().replace("first", "written by hand"))
+    with pytest.raises(MemoryError_, match="CONFLICT.*human"):  # the agent has not seen the edit
+        service.update_memory(a, "domains/n", "agent text", mode="replace", expected_version=v)
+    doc = service.read_memory(a, "domains/n")
+    assert doc["version"] == v + 1 and "written by hand" in doc["content"] and in_git("written by hand")
+    service.update_memory(a, "domains/n", "agent text", mode="replace", expected_version=v + 1)
+    service.update_memory(a, "domains/n", "more", mode="append")
+    assert not files.uncommitted()
+
+
+def test_note_made_by_hand_is_kept(env):
+    a = env["claude-code"]
+    files.id_to_path("domains/new").write_text("made by hand, without front matter")
+    with pytest.raises(MemoryError_, match="CONFLICT"):
+        service.update_memory(a, "domains/new", "agent text", mode="replace", expected_version=0)
+    service.update_memory(a, "domains/new", "more", mode="append")
+    assert "made by hand" in service.read_memory(a, "domains/new")["content"]
+
+
+def test_manual_edits_are_committed_at_start(env):
+    path = files.id_to_path("global/rules")
+    path.write_text(path.read_text() + "\nAlways ask about zebras.\n")
+    v = files.load_doc("global/rules").version
+    service.init_storage()
+    assert in_git("zebras") and files.load_doc("global/rules").version == v + 1
+    service.init_storage()
+    assert files.load_doc("global/rules").version == v + 1
+
+
+def test_failed_commit_saves_nothing(env):
+    a = env["claude-code"]
+    service.update_memory(a, "domains/n", "first", expected_version=0)
+    before = files.id_to_path("domains/n").read_bytes()
+    lock = config.MEMORY_DIR / ".git" / "index.lock"
+    lock.touch()
+    for call in (lambda: service.update_memory(a, "domains/n", "second", mode="append"),
+                 lambda: service.update_memory(a, "domains/other", "x", expected_version=0),
+                 lambda: service.propose_memory(a, "global/rules", "x", "y")):
+        with pytest.raises(MemoryError_, match="not saved"):
+            call()
+    lock.unlink()
+    assert files.id_to_path("domains/n").read_bytes() == before and not files.id_to_path("domains/other").exists()
+    assert service.list_proposals() == [] and not files.git("status", "--porcelain").strip()
+    service.update_memory(a, "domains/n", "second", mode="append")
+    assert service.read_memory(a, "domains/n")["content"].count("second") == 1
+
+
+def test_failed_decision_keeps_the_proposal(env):
+    pid = service.propose_memory(env["claude-code"], "global/rules", "x", "y")["proposal_id"]
+    lock = config.MEMORY_DIR / ".git" / "index.lock"
+    lock.touch()
+    with pytest.raises(MemoryError_, match="not saved"):
+        service.decide_proposal(pid, approve=False)
+    lock.unlink()
+    assert [p["proposal_id"] for p in service.list_proposals()] == [pid] and service.list_proposals("rejected") == []
+    assert service.decide_proposal(pid, approve=True)["status"] == "approved"
+
+
+def test_denied_notes_do_not_crowd_out_search(env):
+    a = env["claude-code"]
+    for i in range(45):
+        service.update_memory(a, f"projects/secret-{i}", "penguin penguin penguin", expected_version=0)
+    service.update_memory(a, "projects/open", "one penguin " + "and many other words " * 50, expected_version=0)
+    assert [n["id"] for n in service.search_memory(env["web"], "penguin")] == ["projects/open"]
+    assert "projects/open" in [n["id"] for n in service.get_context(env["web"], "penguin")["loaded"]]
+
+
+def test_history_does_not_lead_to_another_note(env):
+    text = "\n".join(f"line {i} of the plan" for i in range(40))
+    service.update_memory(env["claude-code"], "projects/secret-plan", text, expected_version=0)
+    files.git("mv", "projects/secret-plan.md", "projects/plan.md")
+    files.git("commit", "-qm", "renamed by hand")
+    messages = [h["message"] for h in service.get_memory_history(env["web"], "projects/plan")["history"]]
+    assert messages == ["renamed by hand"]

@@ -85,13 +85,16 @@ def check_review(agent: Agent, t: dict) -> None:
     if not t.get("allow_self_review"):
         require(agent.name != t.get("claimed_by"),
                 f"independent review required: executor '{agent.name}' cannot review its own work")
+        require(agent.is_owner or agent.name not in t["_workers"],
+                f"independent review required: '{agent.name}' worked on task {t['id']} before it was reassigned")
 
 
 def check_approve(agent: Agent, t: dict) -> None:
     require(agent.is_owner or (agent.has("approver") and agent.in_scope(t.get("project"), t.get("category"))),
             f"agent '{agent.name}' may not approve tasks (owner/approver only)")
     if not agent.is_owner:
-        require(agent.name != t.get("claimed_by"), "the executor cannot approve its own task")
+        require(agent.name != t.get("claimed_by") and agent.name not in t["_workers"],
+                "an agent that worked on a task cannot approve it")
 
 
 def check_cancel(agent: Agent, t: dict) -> None:

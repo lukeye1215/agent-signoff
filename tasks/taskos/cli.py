@@ -45,8 +45,7 @@ def cmd_add_agent(a):
         if a.oauth:
             e["oauth"] = True
     agents[a.name] = e
-    config.CONFIG_FILE.parent.mkdir(parents=True, exist_ok=True)
-    config.CONFIG_FILE.write_text(yaml.safe_dump(cfg, allow_unicode=True, sort_keys=False))
+    config.save_raw(cfg)
     print(f"agent '{a.name}' {'updated' if existed else 'added'}: roles={e.get('roles')} "
           f"projects={e.get('projects')} categories={e.get('categories')} oauth={e.get('oauth', False)}")
     if token:

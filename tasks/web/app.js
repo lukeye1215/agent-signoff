@@ -345,10 +345,33 @@ function reassignForm(dlg, task, reload) {
 }
 
 function editForm(dlg, task, reload) {
+  let before;
   formBox(dlg, "Edit task", taskFields(task), "Save changes", async (fd) => {
-    const changes = collectFields(fd);
-    await act(() => api(`/tasks/${task.id}`, { method: "PATCH", body: { expected_version: task.version, changes } }), "Saved");
+    // send only what was edited: a field the owner did not touch must not be rewritten
+    const after = collectFields(fd);
+    const changes = Object.fromEntries(Object.entries(after).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(before[k])));
+    if (changes.acceptance_criteria) changes.acceptance_criteria = mergeCriteria(task.acceptance_criteria || [], changes.acceptance_criteria);
+    if (Object.keys(changes).length)
+      await act(() => api(`/tasks/${task.id}`, { method: "PATCH", body: { expected_version: task.version, changes } }), "Saved");
     reload();
+  });
+  before = collectFields(new FormData(dlg.querySelector("form")));
+}
+
+// Criteria keep their id and their "optional" mark when others are added, removed or reworded.
+function mergeCriteria(old, edited) {
+  const left = new Set(old);
+  const out = edited.map(e => { const o = old.find(c => left.has(c) && c.description === e.description); left.delete(o); return o; });
+  edited.forEach((e, i) => {
+    if (out[i] || !left.has(old[i])) return;
+    out[i] = { ...old[i], description: e.description }; left.delete(old[i]);
+  });
+  const ids = new Set([...old, ...out].filter(Boolean).map(c => c.id));
+  return out.map((c, i) => {
+    if (c) return c;
+    let n = 1; while (ids.has(`AC${n}`)) n++;
+    ids.add(`AC${n}`);
+    return { id: `AC${n}`, description: edited[i].description };
   });
 }
 

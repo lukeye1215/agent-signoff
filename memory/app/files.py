@@ -197,13 +197,54 @@ def commit(paths: list[Path], author: str, message: str) -> str:
     git("add", "-A", "--", *rels)
     if not git("status", "--porcelain", "--", *rels).strip():
         return git("rev-parse", "--short", "HEAD").strip()
-    git("commit", "-q", f"--author={author} <{author}@memory.local>", "-m", message)
+    git("commit", "-q", f"--author={author} <{author}@memory.local>", "-m", message, "--", *rels)
     return git("rev-parse", "--short", "HEAD").strip()
 
 
+def save(changes: dict[Path, str | None], author: str, message: str) -> str:
+    """Write (or with None delete) files and commit them together. If git fails, put the old files back: an error must
+    mean that nothing was saved, or a retry would add the same text twice. Call with write_lock held."""
+    before = {p: p.read_bytes() if p.exists() else None for p in changes}
+    try:
+        for p, text in changes.items():
+            if text is None:
+                p.unlink()
+            else:
+                atomic_write(p, text)
+        return commit(list(changes), author, message)
+    except (RuntimeError, OSError) as e:
+        for p, old in before.items():
+            if old is None:
+                p.unlink(missing_ok=True)
+            else:
+                p.write_bytes(old)
+        try:
+            git("reset", "-q", "--", *(str(p.relative_to(config.MEMORY_DIR)) for p in changes), check=False)
+        except OSError:
+            pass
+        log.error("not saved: %s", e)
+        raise MemoryError_("not saved: git could not record the change. Nothing was changed; try again later.") from None
+
+
+def uncommitted() -> list[str]:
+    """Ids of notes that were changed outside this program and not committed."""
+    out = git("status", "--porcelain", "-z", "--no-renames", "--untracked-files=all")
+    ids = [e[3:-3] for e in out.split("\0") if e.endswith(".md")]
+    return [i for i in ids if _is_id(i) and id_to_path(i).exists()]
+
+
+def committed_version(path: Path) -> int:
+    """Version of the note in the last commit; 0 if it is new or was unreadable."""
+    try:
+        return int(parse(show_at(path, git("rev-parse", "HEAD").strip()))[0].get("version") or 0)
+    except (MemoryError_, RuntimeError, ValueError, TypeError):
+        return 0
+
+
 def history(path: Path, limit: int = 20) -> list[dict]:
+    # no --follow: it can jump to another note with similar text, which the caller may not be allowed to read
     rel = str(path.relative_to(config.MEMORY_DIR))
-    out = git("log", "--follow", f"-n{int(limit)}", "--format=%h%x1f%an%x1f%aI%x1f%s", "--", rel, check=False)
+    out = git("log", f"-n{int(limit)}", "--format=%h%x1f%an%x1f%aI%x1f%s", "--", rel, check=False)
     rows = []
     for line in out.strip().splitlines():
         h, an, at, s = line.split("\x1f", 3)
