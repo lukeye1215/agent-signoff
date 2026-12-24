@@ -4,6 +4,7 @@ services:
     image: signoff-memory:local
     container_name: signoff-memory
     restart: unless-stopped
+    init: true                      # reaps git's background maintenance processes, which would fill pids_limit
     user: "10001:10001"
     read_only: true                 # code/image immutable; only the two volumes are writable
     tmpfs: [/tmp]
