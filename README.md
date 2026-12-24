@@ -91,7 +91,8 @@ labelled "possibly related", and the agent decides. I checked with new questions
 | Another language | 1 / 22 | **13 / 22** |
 | No answer in the notes (correct: say so) | 23 / 23 | 23 / 23 |
 
-With 101 notes, "different words" still finds every note, but "another language" drops from 12 to 6 of 22 in the finished version.
+With 101 notes, the finished version still finds 17 or 18 of 18 for "different words", depending on the machine, but only 6 or 7 of 22
+for "another language" (12 with 27 notes).
 It is off by default, and needs a 135 MB download and about 700 MB of memory. The model runs locally. [Both rounds, including the failed one](memory/eval/MEANING.md).
 
 The sets are small and were

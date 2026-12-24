@@ -64,3 +64,21 @@ jobs:
       - run: scripts/get-model.sh
       - run: MEMORY_TEST_MODEL=./model python -m pytest -q tests/test_meaning.py
       - run: MEMORY_MODEL_DIR=./model python -m eval.meaning
+      - name: Docker image with the model
+        env:
+          MEMORY_PUBLIC_URL: http://127.0.0.1:8780
+          COMPOSE_FILE: docker-compose.yml:docker-compose.meaning.yml
+        run: |
+          mkdir -p data
+          cp config/agents.example.yaml config/agents.yaml
+          sudo chown -R 10001:10001 data config
+          docker compose up -d --build --wait --wait-timeout 120
+          docker compose exec -T memory python - <<'PY'
+          from app import config, service
+          a = config.Agent("test", "", write=("domains/*",))
+          service.update_memory(a, "domains/plants", "番茄每天早上浇水一次。", expected_version=0, title="阳台番茄")
+          found = service.search_memory(a, "watering my tomatoes")
+          assert found and found[0]["id"] == "domains/plants" and "possibly_related" in found[0], found
+          PY
+          docker stats --no-stream --format "{{.Name}} {{.MemUsage}}"
+          docker compose logs --tail 20

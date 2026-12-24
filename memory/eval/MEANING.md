@@ -39,8 +39,8 @@ no restricted note shown (0). Every wrong answer was a miss of the search: the n
 same questions, so it checks the code and is not new evidence.
 
 ## Limits
-- **More notes make other languages harder.** With 101 notes instead of 27, "different words" stays at 18 / 18, but "another
-  language" falls from 12 to 6 of 22. The model prefers notes in the language of the question.
+- **More notes make other languages harder.** With 101 notes instead of 27, "different words" stays at 18 of 18 (17 on Linux), but
+  "another language" falls from 12 to 6 of 22 (7 on Linux). The int8 model rounds a little differently on each processor. The model prefers notes in the language of the question.
 - The same AI assistant wrote the notes, the questions and the code. One model answered, once. The notes are short.
 - The questions were fixed in a local git repository before each run. You cannot check that from here, only repeat the runs.
 
