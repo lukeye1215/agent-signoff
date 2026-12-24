@@ -42,6 +42,8 @@ file that had passed schema validation.
 
 ## Measured results
 
+### Task rules
+
 Run `python benchmark.py` to reproduce this. It sends real HTTP requests to a temporary server; no AI model is involved.
 200 rounds per race, 8 clients at once, Apple M3 Pro, Python 3.13.
 
@@ -58,6 +60,26 @@ evidence, and switching off the human approval. A claim takes 2.4 ms (median) ov
 The baseline count changes from run to run (159 and 182 in two runs). It shows why the version check exists and is not a measurement
 of another product. These numbers cover the
 server's rules. They say **nothing about how good AI reviewers are at finding mistakes**, which I have not measured yet.
+
+### Memory search
+
+Memory OS finds notes with plain full-text search, no embeddings. I tested it on fictional notes in Chinese, Japanese and
+English. Whole questions in Chinese or Japanese found nothing, because they have no spaces and were searched as one long
+phrase. I froze a second set of notes and questions, fixed the search, and ran that set once:
+
+| Second set (20 notes): right note ranked first | Before | After |
+|---|---|---|
+| A few keywords | 10 / 10 | 10 / 10 |
+| Whole question, Chinese | **0 / 10** | **10 / 10** |
+| Whole question, Japanese | **0 / 10** | **10 / 10** |
+| Whole question, English | 5 / 5 | 5 / 5 |
+| Nothing to find (correct: no result) | 10 / 10 | 10 / 10 |
+
+What it still cannot do, from the first set (30 notes): a question in **different words** finds the note 2 times out of 15,
+and a question in **another language** 0 out of 15. Both would need synonyms or embeddings. Of 15 questions
+with no answer in memory, 3 still returned unrelated notes. The sets are small and were
+written with the same AI assistant that wrote the fix, so read these as rough strengths and weaknesses, not as accuracy
+in real use. Reproduce with `python -m eval.retrieval` and `python -m eval.retrieval holdout` in `memory/`.
 
 ## What is in here
 

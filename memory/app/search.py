@@ -2,6 +2,9 @@
 
 CJK text has no spaces, so every CJK character is indexed as its own token and queries
 become phrases ("滑雪" -> "滑 雪"). Works for any word length without a segmenter.
+
+A question such as "番茄每天要浇水几次？" is one unbroken run, and as one phrase it would match nothing. So each run
+is also searched by its smaller pieces (see `_pieces`), and bm25 ranks notes that share more of them higher.
 """
 from __future__ import annotations
 
@@ -13,6 +16,13 @@ from app import config, files
 
 CJK = r"぀-ヿ㐀-䶿一-鿿가-힯豈-﫿"
 _cjk_re = re.compile(f"([{CJK}])")
+_HAN = "㐀-䶿一-鿿豈-﫿々"
+_run_re = re.compile(f"[{CJK}々ー]+")
+_piece_re = re.compile(f"[ァ-ヺー]+|[{_HAN}]+[ぁ-ゖ]?")
+# question and filler words: they say how something is asked, not what it is about
+_STOP = {"什么", "怎么", "怎样", "多少", "多久", "几次", "哪里", "哪个", "哪些", "哪种", "是否", "可以", "需要", "应该",
+         "时候", "我的", "你的", "我们", "一下", "没有", "不是", "这个", "那个", "何時", "何回", "何度", "何年"}
+_PARTICLES = set("はがをのにでともへやかなだ")
 _lock = threading.Lock()
 
 
@@ -52,14 +62,29 @@ def rebuild() -> int:
     return n
 
 
+def _pieces(term: str) -> list[str]:
+    """Searchable pieces of the unbroken CJK runs in a term.
+
+    Katakana words stay whole. Runs of Chinese characters give every pair of neighbours, plus the last character with
+    its verb ending (燃え). Hiragana alone is mostly grammar and is left out.
+    """
+    out = []
+    for run in _run_re.findall(term):
+        for p in _piece_re.findall(run):
+            if re.match("[ァ-ヺー]", p):
+                out.append(p)
+            else:
+                out += [p[i:i + 2] for i in range(len(p) - 1) if p[i + 1] not in _PARTICLES]
+    return [p for p in dict.fromkeys(out) if len(p) > 1 and p not in _STOP]
+
+
+def _terms(q: str) -> list[str]:
+    terms = [t for t in (re.sub(r'["*^():]', " ", t).strip() for t in q.split()) if t]
+    return list(dict.fromkeys(terms + [p for t in terms for p in _pieces(t)]))
+
+
 def _fts_query(q: str) -> str:
-    terms = [t for t in re.split(r"\s+", q.strip()) if t]
-    parts = []
-    for t in terms:
-        t = re.sub(r'["*^():]', " ", t).strip()
-        if t:
-            parts.append('"' + " ".join(_prep(t).split()) + '"')
-    return " OR ".join(parts)
+    return " OR ".join('"' + " ".join(_prep(t).split()) + '"' for t in _terms(q))
 
 
 def search(q: str, limit: int = 10) -> list[tuple[str, float]]:
@@ -76,7 +101,7 @@ def search(q: str, limit: int = 10) -> list[tuple[str, float]]:
 
 def snippet(body: str, q: str, width: int = 90) -> str:
     low = body.lower()
-    for t in sorted(q.split(), key=len, reverse=True):
+    for t in sorted(_terms(q), key=len, reverse=True):
         i = low.find(t.lower())
         if i >= 0:
             s, e = max(0, i - width), min(len(body), i + len(t) + width)

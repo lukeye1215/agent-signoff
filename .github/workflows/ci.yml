@@ -45,3 +45,5 @@ jobs:
           python-version: ${{ matrix.python }}
       - run: pip install -r requirements.txt pytest pytest-asyncio httpx
       - run: python -m pytest -q
+      - run: python -m eval.retrieval
+      - run: python -m eval.retrieval holdout

@@ -158,6 +158,20 @@ def test_search_cjk(env):
     assert service.search_memory(a, "carving nothing-here") == []
 
 
+def test_search_cjk_sentence(env):
+    """A Chinese or Japanese question has no spaces; it must still find a note that has no keywords."""
+    a = env["claude-code"]
+    service.update_memory(a, "domains/plants", "# 阳台\n番茄每天早上浇水一次。", expected_version=0)
+    service.update_memory(a, "domains/house", "# 家のこと\n燃えるごみは火曜。ワックスは三回ごとに塗る。", expected_version=0)
+    top = lambda q: [r["id"] for r in service.search_memory(a, q)][:1]
+    assert top("番茄要多久浇水一次？") == ["domains/plants"]
+    assert top("燃えるごみはいつ出しますか？") == ["domains/house"]
+    assert top("ワックスはいつ塗りますか？") == ["domains/house"]
+    assert "番茄" in service.search_memory(a, "番茄要多久浇水一次？")[0]["snippet"]
+    assert service.search_memory(a, "什么时候可以？") == []           # question words alone match nothing
+    assert any(x["id"] == "domains/plants" for x in service.get_context(a, "番茄要多久浇水一次？")["loaded"])
+
+
 def test_get_context_routing_and_budget(env):
     a = env["claude-code"]
     service.update_memory(a, "domains/snowboard", "# 单板\n" + "刻滑要点。" * 300, expected_version=0,
