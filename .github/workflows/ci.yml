@@ -26,6 +26,7 @@ jobs:
       - run: python -m playwright install --with-deps chromium
       - run: python -m pytest -q
       - run: python demo.py
+      - run: python benchmark.py --rounds 50
   memory:
     runs-on: ubuntu-latest
     timeout-minutes: 15

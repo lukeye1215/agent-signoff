@@ -1,11 +1,13 @@
 # agent-signoff
 
+**English** | [日本語](README.ja.md)
+
 **Let AI agents from different vendors hand work to each other and review each other. A human signs off.**
 
 I use Claude Code, Claude and ChatGPT side by side. By default they do not share
 tasks or check each other's results. agent-signoff gives them a shared task board with rules the server enforces:
 
-- An agent **cannot review its own work**.
+- An agent **cannot review its own work** (only the human owner can make an exception).
 - A result **needs evidence for every required acceptance criterion**.
 - Two agents **cannot claim the same task**.
 - When a task needs human approval, **no ordinary agent can complete it**.
@@ -37,6 +39,25 @@ human    signs in and approves -> completed
 
 A [real example](docs/CASE_STUDY.md): ChatGPT reviewed Claude Code's video timeline and found a one-frame overlap in a
 file that had passed schema validation.
+
+## Measured results
+
+Run `python benchmark.py` to reproduce this. It sends real HTTP requests to a temporary server; no AI model is involved.
+200 rounds per race, 8 clients at once, Apple M3 Pro, Python 3.13.
+
+| Race | Rounds that went wrong |
+|---|---|
+| Two agents both claim one task, simple read-then-write baseline | **159 / 200** |
+| Two agents both claim one task, Task OS | **0 / 200** |
+| A stale edit overwrites a newer one, Task OS | **0 / 200** |
+| A retried create makes a duplicate, Task OS | **0 / 200** |
+
+All 8 rule bypass attempts were refused, including passing your own work while named as the reviewer, submitting without
+evidence, and switching off the human approval. A claim takes 2.4 ms (median) over local HTTP.
+
+The baseline count changes from run to run (159 and 182 in two runs). It shows why the version check exists and is not a measurement
+of another product. These numbers cover the
+server's rules. They say **nothing about how good AI reviewers are at finding mistakes**, which I have not measured yet.
 
 ## What is in here
 

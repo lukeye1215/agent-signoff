@@ -13,6 +13,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from contextlib import contextmanager
 from pathlib import Path
 
 import httpx
@@ -21,7 +22,7 @@ import yaml
 from taskos import auth, config
 
 ROOT = Path(__file__).resolve().parent
-ROLES = {"owner": ["owner"], "planner": ["requester", "manager"], "agent-a": ["worker", "reviewer"],
+ROLES = {"planner": ["requester", "manager"], "agent-a": ["worker", "reviewer"],
          "agent-b": ["worker", "reviewer"]}
 CRITERIA = [{"id": "AC1", "description": "Cuts line up with no gap or overlap"},
             {"id": "AC2", "description": "The test suite passes"}]
@@ -33,14 +34,16 @@ def free_port() -> int:
         return s.getsockname()[1]
 
 
-def main(serve: bool) -> None:
+@contextmanager
+def running_server(roles: dict):
+    """Yield (base url, tokens, owner password) of a temporary Task OS server."""
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
-        tokens = {name: secrets.token_urlsafe(24) for name in ROLES}
+        tokens = {name: secrets.token_urlsafe(24) for name in roles}
         cfg = tmp / "agents.yaml"
-        cfg.write_text(yaml.safe_dump({"agents": {
-            n: {"roles": r, "projects": ["*"], "token_sha256": config.hash_token(tokens[n])}
-            for n, r in ROLES.items() if n != "owner"} | {"owner": {"roles": ["owner"]}}}))
+        agents = {n: {"roles": r, "projects": ["*"], "token_sha256": config.hash_token(tokens[n])}
+                  for n, r in roles.items()}
+        cfg.write_text(yaml.safe_dump({"agents": {"owner": {"roles": ["owner"]}, **agents}}))
         config.set_paths(tmp / "data", cfg)
         password = secrets.token_urlsafe(12)
         auth.set_owner_password(password)
@@ -51,15 +54,22 @@ def main(serve: bool) -> None:
                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try:
             wait_ready(base, server)
-            story(base, tokens, password)
-            if serve:
-                print(f"\nDashboard: {base}\nPassword:  {password}\nCtrl+C stops the server and deletes the demo data.")
-                server.wait()
-        except KeyboardInterrupt:
-            pass
+            yield base, tokens, password
         finally:
             server.terminate()
             server.wait(5)
+
+
+def main(serve: bool) -> None:
+    with running_server(ROLES) as (base, tokens, password):
+        story(base, tokens, password)
+        if serve:
+            print(f"\nDashboard: {base}\nPassword:  {password}\nCtrl+C stops the server and deletes the demo data.")
+            try:
+                while True:
+                    time.sleep(1)
+            except KeyboardInterrupt:
+                pass
 
 
 def wait_ready(base: str, server: subprocess.Popen) -> None:
