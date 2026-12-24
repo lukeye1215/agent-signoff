@@ -1,0 +1,9 @@
+.venv
+data
+backups
+config/agents.yaml
+tests
+docs
+**/__pycache__
+.pytest_cache
+.git

@@ -1,0 +1,24 @@
+services:
+  memory:
+    build: .
+    image: signoff-memory:local
+    container_name: signoff-memory
+    restart: unless-stopped
+    user: "10001:10001"
+    read_only: true                 # code/image immutable; only the two volumes are writable
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    pids_limit: 128
+    # localhost only: Caddy terminates HTTPS in front. Never publish this port on 0.0.0.0.
+    ports:
+      - "127.0.0.1:8780:8780"
+    volumes:
+      - ./data:/data                # memory/ (git repo = source of truth) + state/ (index, oauth, audit)
+      - ./config:/config            # agents.yaml (token hashes + ACL), hot-reloaded
+    environment:
+      MEMORY_PUBLIC_URL: ${MEMORY_PUBLIC_URL:?set MEMORY_PUBLIC_URL in .env, e.g. https://memory.example.com}
+      TZ: ${TZ:-UTC}
+      MEMORY_AUDIT_READS: "1"
+      # MEMORY_ALLOW_QUERY_TOKEN: "1"   # legacy ?key= fallback: leave OFF

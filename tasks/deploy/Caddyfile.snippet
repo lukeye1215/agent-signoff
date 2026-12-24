@@ -1,0 +1,30 @@
+# Appended as a NEW, independent site block; existing sites are untouched.
+{$TASKS_HOST} {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+	reverse_proxy 127.0.0.1:8781 {
+		flush_interval -1
+	}
+	log {
+		output file /var/log/caddy/tasks-access.log {
+			roll_size 10mb
+			roll_keep 5
+		}
+		format filter {
+			wrap json
+			fields {
+				request>uri query {
+					delete code
+					delete state
+					delete req
+				}
+				request>headers>Authorization delete
+				request>headers>Cookie delete
+				resp_headers>Set-Cookie delete
+			}
+		}
+	}
+}

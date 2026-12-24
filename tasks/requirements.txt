@@ -1,0 +1,4 @@
+fastmcp==4.2.6
+fastapi==0.165.0
+pyyaml>=6
+uvicorn>=0.30

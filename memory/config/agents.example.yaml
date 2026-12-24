@@ -1,0 +1,29 @@
+# Generated with `python -m app.cli add-agent ...` — tokens are stored only as sha256.
+# Globs match memory ids (MEMORY, global/..., domains/..., projects/..., events/...).
+protected: [MEMORY, "global/*"]        # agents can only propose_memory here; a human approves via CLI
+oauth_redirect_hosts: [claude.ai, claude.com, chatgpt.com, localhost, 127.0.0.1]
+
+agents:
+  # CLI clients: static bearer token in the Authorization header
+  claude-code:
+    token_sha256: "<generated>"
+    read: ["*"]
+    write: ["domains/*", "projects/*", "events/*"]
+  codex:
+    token_sha256: "<generated>"
+    read: ["*"]
+    deny_read: ["projects/secret-*"]
+    write: ["projects/test-*", "events/*", "projects/sandbox/*"]
+
+  # projects/sandbox/* = shared test area (fictional data only), writable by every agent.
+  # Web / background clients: OAuth only (owner picks the profile on the consent page)
+  chatgpt:
+    oauth: true
+    read: ["*"]
+    deny_read: ["global/profile", "projects/secret-*"]   # profile never goes to ChatGPT
+    write: ["projects/test-*", "events/*", "projects/sandbox/*"]
+  claude-ai:
+    oauth: true
+    read: ["*"]
+    deny_read: ["projects/secret-*"]
+    write: ["projects/test-*", "events/*", "projects/sandbox/*"]

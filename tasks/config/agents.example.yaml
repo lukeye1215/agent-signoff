@@ -1,0 +1,10 @@
+# Generated/edited with `python -m taskos.cli add-agent ...`. Hot-reloaded. Token hashes only.
+# Roles: owner, approver, manager, worker, reviewer, requester. Scope = projects/categories globs.
+# Names are yours to choose; these are examples.
+oauth_redirect_hosts: [claude.ai, claude.com, chatgpt.com, localhost, 127.0.0.1]
+agents:
+  owner:        {roles: [owner]}   # the human; dashboard login only, never given to agents
+  chatgpt:      {roles: [requester, manager, reviewer], oauth: true, projects: ["*"], categories: ["*"]}
+  claude-ai:    {roles: [requester, manager, reviewer], oauth: true, projects: ["*"], categories: ["*"]}
+  claude-code:  {roles: [worker, reviewer], token_sha256: "<generated>", projects: ["demo-app"]}
+  codex:        {roles: [worker, reviewer], token_sha256: "<generated>", projects: ["demo-app"]}

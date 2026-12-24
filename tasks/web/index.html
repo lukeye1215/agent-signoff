@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Task OS</title>
+<link rel="stylesheet" href="/style.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
+<header id="top" hidden>
+  <a class="brand" href="#/">Task OS</a>
+  <nav id="nav">
+    <a href="#/" data-r="home">Overview</a>
+    <a href="#/kanban" data-r="kanban">Board</a>
+    <a href="#/tasks" data-r="tasks">Tasks</a>
+    <a href="#/agents" data-r="agents">Agents</a>
+    <a href="#/new" data-r="new" class="primary">+ New</a>
+  </nav>
+  <div class="right">
+    <button id="theme" type="button" title="Toggle dark / light">◐</button>
+    <button id="logout" type="button">Sign out</button>
+  </div>
+</header>
+<main id="app"><p class="muted">Loading…</p></main>
+<div id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

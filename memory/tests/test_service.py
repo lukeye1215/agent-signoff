@@ -1,0 +1,247 @@
+"""Unit tests for the rules (no network)."""
+import threading
+
+import pytest
+
+from app import config, files, service
+from app.files import MemoryError_
+
+
+def test_seed_and_list(env):
+    ids = [m["id"] for m in service.list_memory(env["claude-code"], status=None)]
+    assert {"MEMORY", "global/rules", "global/profile"} <= set(ids)
+
+
+@pytest.mark.parametrize("bad", ["../etc/passwd", "/etc/passwd", "projects/../../x", "projects/A", "foo/bar",
+                                 "projects/x/../../y", "projects/.hidden", "_proposals/pending/x", "projects/a\x00b"])
+def test_path_traversal_rejected(env, bad):
+    with pytest.raises(MemoryError_):
+        service.read_memory(env["claude-code"], bad)
+    with pytest.raises(MemoryError_):
+        service.update_memory(env["claude-code"], bad, "x", expected_version=0)
+
+
+def test_create_update_conflict(env):
+    a, b = env["claude-code"], env["codex"]
+    r = service.update_memory(a, "projects/demo", "# Demo\nstate: v1", expected_version=0, keywords=["demo"])
+    assert r == {**r, "version": 1, "created": True}
+    # replace without version is refused
+    with pytest.raises(MemoryError_, match="expected_version"):
+        service.update_memory(b, "projects/demo", "x")
+    service.update_memory(b, "projects/demo", "# Demo\nstate: v2 by codex", expected_version=1)
+    # a still thinks it's v1 -> conflict, nothing overwritten
+    with pytest.raises(MemoryError_, match="CONFLICT"):
+        service.update_memory(a, "projects/demo", "# Demo\nstate: stale", expected_version=1)
+    doc = service.read_memory(a, "projects/demo")
+    assert doc["version"] == 2 and "codex" in doc["content"] and doc["meta"]["author_agent"] == "codex"
+    # creating something that already exists is a conflict too
+    with pytest.raises(MemoryError_, match="CONFLICT"):
+        service.update_memory(a, "projects/demo", "again", expected_version=0)
+
+
+def test_concurrent_appends_lose_nothing(env):
+    a = env["claude-code"]
+    service.update_memory(a, "projects/race", "# race", expected_version=0)
+    errs = []
+
+    def worker(i):
+        try:
+            service.update_memory(a, "projects/race", f"line-{i}", mode="append")
+        except Exception as e:  # pragma: no cover
+            errs.append(e)
+
+    ts = [threading.Thread(target=worker, args=(i,)) for i in range(20)]
+    [t.start() for t in ts]
+    [t.join() for t in ts]
+    doc = service.read_memory(a, "projects/race")
+    assert not errs and doc["version"] == 21
+    assert all(f"line-{i}" in doc["content"] for i in range(20))
+
+
+def test_concurrent_replace_exactly_one_wins(env):
+    a = env["claude-code"]
+    service.update_memory(a, "projects/cas", "v1", expected_version=0)
+    results = []
+
+    def worker(i):
+        try:
+            service.update_memory(a, "projects/cas", f"writer-{i}", expected_version=1)
+            results.append("ok")
+        except MemoryError_:
+            results.append("conflict")
+
+    ts = [threading.Thread(target=worker, args=(i,)) for i in range(10)]
+    [t.start() for t in ts]
+    [t.join() for t in ts]
+    assert results.count("ok") == 1 and results.count("conflict") == 9
+
+
+def test_permissions(env):
+    cc, codex, gpt = env["claude-code"], env["codex"], env["chatgpt"]
+    with pytest.raises(MemoryError_, match="no write access"):
+        service.update_memory(codex, "domains/snowboard", "x", expected_version=0)  # codex: no domains/*
+    with pytest.raises(MemoryError_, match="no write access"):
+        service.update_memory(gpt, "projects/x", "x", expected_version=0)
+    with pytest.raises(MemoryError_, match="no read access"):
+        service.read_memory(gpt, "global/profile")
+    assert "global/profile" not in [m["id"] for m in service.list_memory(gpt)]
+    assert all(r["id"] != "global/profile" for r in service.search_memory(gpt, "Profile"))
+    with pytest.raises(MemoryError_, match="may not propose"):
+        service.propose_memory(gpt, "global/rules", "x", "y")
+    # protected files: even full-write agents must propose
+    with pytest.raises(MemoryError_, match="propose_memory"):
+        service.update_memory(cc, "global/rules", "x", expected_version=1)
+    with pytest.raises(MemoryError_, match="propose_memory"):
+        service.update_memory(cc, "MEMORY", "x", expected_version=1)
+
+
+def test_secrets_refused(env):
+    for bad in ["key is sk-ant-abcdefghijklmnopqrstuvwxyz123", "password: hunter2hunter2", "AKIAABCDEFGHIJKLMNOP",
+                "-----BEGIN RSA PRIVATE KEY-----", "数据库密码：abc123456"]:
+        with pytest.raises(MemoryError_, match="refused"):
+            service.update_memory(env["claude-code"], "projects/sec", bad, expected_version=0)
+
+
+def test_no_delete_and_archive(env):
+    a = env["claude-code"]
+    service.update_memory(a, "projects/old", "old", expected_version=0)
+    with pytest.raises(MemoryError_, match="empty"):
+        service.update_memory(a, "projects/old", "", expected_version=1)
+    service.update_memory(a, "projects/old", "old (archived)", expected_version=1, status="archived")
+    assert "projects/old" not in [m["id"] for m in service.list_memory(a)]
+    assert "projects/old" in [m["id"] for m in service.list_memory(a, status="archived")]
+
+
+def test_proposal_approve_reject_and_conflict(env):
+    a = env["claude-code"]
+    p = service.propose_memory(a, "global/rules", "- Always reply in Chinese.", "user said so twice")
+    assert p["status"] == "pending" and p["base_version"] == 1
+    assert [x["proposal_id"] for x in service.list_proposals()] == [p["proposal_id"]]
+    r = service.decide_proposal(p["proposal_id"], approve=True, reviewer="human")
+    assert r["status"] == "approved" and r["version"] == 2
+    rules = service.read_memory(a, "global/rules")
+    assert "Always reply in Chinese" in rules["content"] and rules["meta"]["author_agent"] == "human"
+    assert rules["meta"]["source"].startswith("proposal:")
+    # two proposals against the same base: second one conflicts after the first is approved
+    p1 = service.propose_memory(a, "global/rules", "- rule A", "r")
+    p2 = service.propose_memory(env["codex"], "global/rules", "- rule B", "r")
+    service.decide_proposal(p1["proposal_id"], approve=True)
+    with pytest.raises(MemoryError_, match="CONFLICT"):
+        service.decide_proposal(p2["proposal_id"], approve=True)
+    assert service.decide_proposal(p2["proposal_id"], approve=False, note="dup")["status"] == "rejected"
+    assert service.list_proposals() == []
+    assert len(service.list_proposals("rejected")) == 1
+
+
+def test_history_and_rollback(env):
+    a = env["claude-code"]
+    service.update_memory(a, "projects/h", "first", expected_version=0)
+    service.update_memory(a, "projects/h", "second", expected_version=1)
+    h = service.get_memory_history(a, "projects/h")["history"]
+    assert len(h) == 2 and h[0]["author"] == "claude-code"
+    old = service.read_memory(a, "projects/h", at_commit=h[1]["commit"])
+    assert old["content"].strip() == "first"
+    r = service.rollback("projects/h", h[1]["commit"])
+    assert r["version"] == 3
+    assert service.read_memory(a, "projects/h")["content"].strip() == "first"
+    assert len(service.get_memory_history(a, "projects/h")["history"]) == 3  # nothing rewritten
+    with pytest.raises(MemoryError_):
+        service.read_memory(a, "projects/h", at_commit="HEAD; rm -rf /")
+
+
+def test_search_cjk(env):
+    a = env["claude-code"]
+    service.update_memory(a, "domains/snowboard", "# 单板滑雪\n刻滑练习：换刃时机，重心前压。", expected_version=0,
+                          keywords=["滑雪", "单板"])
+    assert service.search_memory(a, "滑雪")[0]["id"] == "domains/snowboard"
+    assert service.search_memory(a, "换刃")[0]["id"] == "domains/snowboard"
+    assert service.search_memory(a, "carving nothing-here") == []
+
+
+def test_get_context_routing_and_budget(env):
+    a = env["claude-code"]
+    service.update_memory(a, "domains/snowboard", "# 单板\n" + "刻滑要点。" * 300, expected_version=0,
+                          keywords=["滑雪", "单板", "snowboard"])
+    service.update_memory(a, "projects/demo-app", "# demo-app\n雪场情报系统现状", expected_version=0,
+                          keywords=["雪场", "情报"])
+    service.update_memory(a, "domains/investing", "# 投资\n" + "回测结论。" * 50, expected_version=0,
+                          keywords=["投资", "股票"])
+    ctx = service.get_context(a, "今天想练单板刻滑，顺便看看雪场情报", token_budget=2000)
+    ids = [x["id"] for x in ctx["loaded"]]
+    assert ids[0] == "global/rules"  # always-load first
+    assert "domains/snowboard" in ids and "projects/demo-app" in ids
+    assert "domains/investing" not in ids  # unrelated memory not loaded
+    assert ctx["tokens_used"] <= 2000
+    # tiny budget: truncation / skipping instead of overflow
+    small = service.get_context(a, "单板 雪场 滑雪", token_budget=500)
+    assert small["tokens_used"] <= 520
+    assert any(x["truncated"] for x in small["loaded"]) or small["skipped_over_budget"]
+
+
+def test_wrap_up_session(env):
+    a = env["codex"]
+    r = service.wrap_up_session(a, summary="Built the MCP server.", project="signoff-memory",
+                                progress="MVP tools done", decisions=["Use git for history"],
+                                next_actions=["Deploy to the server"],
+                                rule_proposals=[{"target": "global/rules", "content": "- Prefer uv.",
+                                                 "reason": "used in every project"}])
+    assert not r["errors"], r["errors"]
+    ev = service.read_memory(a, r["event"]["id"])
+    assert "Use git for history" in ev["content"] and ev["meta"]["scope"] == "event"
+    proj = service.read_memory(a, "projects/signoff-memory")
+    assert "Deploy to the server" in proj["content"] and "## Progress log" in proj["content"]
+    assert r["proposals"][0]["status"] == "pending"
+    # second wrap-up appends, doesn't overwrite
+    service.wrap_up_session(a, summary="s2", project="signoff-memory", progress="second session")
+    proj = service.read_memory(a, "projects/signoff-memory")
+    assert "MVP tools done" in proj["content"] and "second session" in proj["content"] and proj["version"] == 2
+
+
+def test_index_rebuild_from_files(env):
+    a = env["claude-code"]
+    service.update_memory(a, "projects/zzz", "# 独特关键字蘑菇", expected_version=0)
+    (config.STATE_DIR / "index.sqlite3").unlink()
+    from app import search
+    search.rebuild()
+    assert service.search_memory(a, "蘑菇")[0]["id"] == "projects/zzz"
+
+
+def test_git_log_records_agent(env):
+    service.update_memory(env["codex"], "projects/g", "x", expected_version=0)
+    log = files.git("log", "-1", "--format=%an|%s")
+    assert log.startswith("codex|[codex] update projects/g -> v1")
+
+
+def test_deny_read_cannot_be_bypassed(env):
+    """deny_read must hold for every read path: list, read, at_commit, history, search, get_context, MEMORY.md."""
+    gpt, cc = env["chatgpt"], env["claude-code"]
+    secret = "PROFILE-CANARY-机密画像"
+    from app.service import _write_doc
+    _write_doc("human", "global/profile", f"# Profile\n{secret}", mode="replace", expected_version=1, source="t",
+               meta_updates={"keywords": ["profile", "画像"], "summary": secret})
+    commit = service.get_memory_history(cc, "global/profile")["history"][0]["commit"]
+    with pytest.raises(MemoryError_):
+        service.read_memory(gpt, "global/profile")
+    with pytest.raises(MemoryError_):
+        service.read_memory(gpt, "global/profile", at_commit=commit)
+    with pytest.raises(MemoryError_):
+        service.get_memory_history(gpt, "global/profile")
+    with pytest.raises(MemoryError_):
+        service.propose_memory(env["codex"].__class__(**{**env["chatgpt"].__dict__, "propose": True}),
+                               "global/profile", "x", "y")
+    assert "global/profile" not in str(service.list_memory(gpt, status=None))
+    for q in ["CANARY", "机密画像", "profile", "画像"]:
+        assert secret not in str(service.search_memory(gpt, q)), q
+    ctx = service.get_context(gpt, "关于我的背景 profile 画像 CANARY", token_budget=20000)
+    assert secret not in str(ctx) and "global/profile" not in str(ctx)
+    # routing index rows for denied files are redacted
+    idx = service.read_memory(gpt, "MEMORY")["content"]
+    assert "global/profile" not in idx and "global/rules" in idx
+    assert "global/profile" in service.read_memory(cc, "MEMORY")["content"]
+    # control: an allowed agent does see it
+    assert secret in service.read_memory(cc, "global/profile")["content"]
+
+
+def test_content_size_cap(env):
+    with pytest.raises(MemoryError_, match="too large"):
+        service.update_memory(env["claude-code"], "projects/big", "x" * 100_001, expected_version=0)

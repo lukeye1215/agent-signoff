@@ -1,0 +1,32 @@
+# Appended as a NEW site block; existing sites are untouched.
+{$MEMORY_HOST} {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		-Server
+	}
+	reverse_proxy 127.0.0.1:8780 {
+		flush_interval -1          # Streamable HTTP / SSE
+	}
+	log {
+		output file /var/log/caddy/memory-access.log {
+			roll_size 10mb
+			roll_keep 5
+		}
+		# Authorization headers are redacted by Caddy by default (log_credentials is off).
+		# Belt and braces: drop query strings from the logged URI.
+		format filter {
+			wrap json
+			fields {
+				request>uri query {
+					delete key
+					delete code
+					delete state
+				}
+				request>headers>Authorization delete
+				request>headers>Cookie delete
+			}
+		}
+	}
+}

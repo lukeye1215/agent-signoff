@@ -1,0 +1,6 @@
+.venv
+data
+config/agents.yaml
+tests
+**/__pycache__
+.pytest_cache
