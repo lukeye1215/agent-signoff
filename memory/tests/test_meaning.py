@@ -1,5 +1,7 @@
 """The optional search by meaning, with a tiny stand-in for the model (no download, no extra packages)."""
 import os
+import subprocess
+import sys
 import threading
 
 import pytest
@@ -143,3 +145,13 @@ def test_real_model(env, monkeypatch):
     service.update_memory(a, "domains/bread", "食パンの一次発酵は六十分。", expected_version=0, title="食パン")
     search.rebuild()
     assert related(service.search_memory(a, "watering my tomatoes"))[0] == "domains/plants"
+
+
+@pytest.mark.skipif(not os.environ.get("MEMORY_TEST_MODEL"), reason="needs onnxruntime")
+def test_onnxruntime_telemetry_is_off_before_it_loads(tmp_path):
+    """It must be set before the import, so this looks from inside the import, in a new process without the variable."""
+    (tmp_path / "onnxruntime.py").write_text("import os; print('telemetry off:', os.environ.get('ORT_DISABLE_TELEMETRY')); raise SystemExit")
+    env = {k: v for k, v in os.environ.items() if k != "ORT_DISABLE_TELEMETRY"} | {"PYTHONPATH": f"{tmp_path}{os.pathsep}."}
+    code = "import os; from pathlib import Path; from app import meaning; meaning.Model(Path(os.environ['MEMORY_TEST_MODEL']))"
+    out = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True)
+    assert "telemetry off: 1" in out.stdout, out.stderr

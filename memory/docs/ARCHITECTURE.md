@@ -98,7 +98,7 @@ Metadata lives per file (not per bullet). Per-entry provenance comes from git an
 use `docker-compose.meaning.yml`. Notes are split into paragraphs; their vectors live in `state/meaning.sqlite3`, a cache like the FTS
 index. Permissions are applied before notes are compared. Saving a note does not run the model: missing vectors are computed in the
 background after a start, and by the next search. If the model cannot be used, an error is logged and word search goes on; restart
-after fixing it. Everything runs on the server, no text leaves it. Why there is no cut-off: [`eval/MEANING.md`](../eval/MEANING.md).
+after fixing it. Everything runs on the server, no text leaves it. The usage reports that onnxruntime sends to Microsoft by default are switched off. Why there is no cut-off: [`eval/MEANING.md`](../eval/MEANING.md).
 
 Token estimate: 1 token per CJK character, 1 per 4 other characters — deliberately rough and conservative.
 

@@ -9,6 +9,7 @@ a slow or broken model cannot slow down or break a write. Everything here is der
 from __future__ import annotations
 
 import hashlib
+import os
 import re
 import sqlite3
 import threading
@@ -29,6 +30,7 @@ _failed: Path | None = None
 
 class Model:
     def __init__(self, path: Path):
+        os.environ["ORT_DISABLE_TELEMETRY"] = "1"   # since 1.31, onnxruntime reports usage to Microsoft unless this is set first
         import numpy as np
         import onnxruntime as ort
         from tokenizers import Tokenizer

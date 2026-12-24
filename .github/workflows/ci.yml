@@ -81,4 +81,5 @@ jobs:
           assert found and found[0]["id"] == "domains/plants" and "possibly_related" in found[0], found
           PY
           docker stats --no-stream --format "{{.Name}} {{.MemUsage}}"
-          docker compose logs --tail 20
+          docker compose logs --tail 20 | tee logs.txt
+          ! grep -i telemetry logs.txt
