@@ -147,6 +147,19 @@ def main(rounds: int, verbose: bool = False) -> None:
                                                        decision="approve"))
         attempt("Agent turns off the human approval", clients["planner"].patch("/tasks" + p, json={
             "expected_version": t["version"], "changes": {"requires_human_approval": False}}))
+        attempt("Agent blanks out the human approval with null", clients["planner"].patch("/tasks" + p, json={
+            "expected_version": t["version"], "changes": {"requires_human_approval": None}}))
+        spent = new(assigned_to=w, reviewer_agent="reviewer", max_retries=0)
+        q = f"/{spent['id']}"
+        spent = ok(post(w, q + "/claim", expected_version=spent["version"]))
+        spent = ok(post(w, q + "/start", expected_version=spent["version"]))
+        spent = ok(post(w, q + "/submit", expected_version=spent["version"],
+                        result={"result_summary": "done", "evidence": evidence(["AC1", "AC2"])}))
+        spent = ok(post("reviewer", q + "/review", expected_version=spent["version"], review={
+            "verdict": "request_revision", "notes": "no", "criteria_results": [{"criterion_id": "AC1", "met": False}]}))
+        attempt("Worker carries on after the retry limit", post(w, q + "/start", expected_version=spent["version"]))
+        attempt("Agent raises the retry limit after it was reached", clients["planner"].patch("/tasks" + q, json={
+            "expected_version": spent["version"], "changes": {"max_retries": 9}}))
 
         # 5. latency of one claim, one client
         ms = []

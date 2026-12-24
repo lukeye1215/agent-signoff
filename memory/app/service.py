@@ -117,7 +117,10 @@ def list_memory(agent: Agent, scope: str | None = None, domain: str | None = Non
     for mid in files.iter_ids():
         if not agent.can_read(mid):
             continue
-        doc = files.load_doc(mid)
+        doc = files.try_load_doc(mid)
+        if doc is None:  # shown whatever the filters, so that someone repairs it
+            out.append({"id": mid, "status": "unreadable", "summary": "The file cannot be read; repair it by hand."})
+            continue
         m = _public_meta(doc)
         if scope and files.scope_of(mid) != scope:
             continue
@@ -165,7 +168,7 @@ def search_memory(agent: Agent, query: str, limit: int = 10, scope: str | None =
     for mid, score in search.search(query, limit * 4):
         if not agent.can_read(mid) or (scope and files.scope_of(mid) != scope):
             continue
-        doc = files.load_doc(mid)
+        doc = files.try_load_doc(mid)
         if not doc:
             continue
         out.append({**_public_meta(doc), "score": round(score, 3), "snippet": search.snippet(_body_for(agent, mid, doc.body), query)})
@@ -213,7 +216,7 @@ def get_context(agent: Agent, task: str, token_budget: int = 4000, project: str 
         c["why"].append(why)
         c["always"] = c["always"] or always
 
-    root = files.load_doc(ROOT_ID) if agent.can_read(ROOT_ID) else None
+    root = files.try_load_doc(ROOT_ID) if agent.can_read(ROOT_ID) else None
     routing = parse_routing(root.body) if root else []
     for r in routing:
         if r["load"] == "always":
@@ -225,8 +228,8 @@ def get_context(agent: Agent, task: str, token_budget: int = 4000, project: str 
     for mid in files.iter_ids():
         if not (mid.startswith("domains/") or mid.startswith("projects/")):
             continue
-        doc = files.load_doc(mid)
-        if (doc.meta.get("status") or "active") != "active":
+        doc = files.try_load_doc(mid)
+        if doc is None or (doc.meta.get("status") or "active") != "active":
             continue
         slug = mid.split("/")[-1]
         kws = [str(k).lower() for k in (doc.meta.get("keywords") or [])]
@@ -247,7 +250,7 @@ def get_context(agent: Agent, task: str, token_budget: int = 4000, project: str 
     used = estimate_tokens(str(index))
     loaded, skipped = [], []
     for mid, c in ranked:
-        doc = files.load_doc(mid)
+        doc = files.try_load_doc(mid)
         if not doc:
             continue
         content = _body_for(agent, mid, doc.body)

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import fcntl
 import json
+import logging
 import os
 import re
 import subprocess
@@ -19,20 +20,28 @@ from app import config
 
 # ---------------------------------------------------------------- ids & paths
 SCOPE_DIRS = {"global": "global", "domains": "domain", "projects": "project", "events": "event"}
-ID_RE = re.compile(r"^(global|domains|projects|events)(/[a-z0-9][a-z0-9_.-]{0,63}){1,4}$")
+ID_RE = re.compile(r"(global|domains|projects|events)(/[a-z0-9][a-z0-9_.-]{0,63}){1,4}")  # use with fullmatch
 ROOT_ID = "MEMORY"  # the routing index, MEMORY.md
 PROPOSAL_DIR = "_proposals"
+
+
+log = logging.getLogger("memory")
 
 
 class MemoryError_(Exception):
     """Expected, user-facing error (bad id, permission, conflict...)."""
 
 
+def _is_id(memory_id: str) -> bool:
+    """True for the one canonical spelling of an id. `x.md` is not an id: it would be a second name for `x`."""
+    return memory_id == ROOT_ID or bool(
+        ID_RE.fullmatch(memory_id) and ".." not in memory_id and not memory_id.endswith((".", ".md")))
+
+
 def validate_id(memory_id: str) -> str:
+    """Return the canonical id. Permissions are checked on the result, so each note must have exactly one."""
     memory_id = (memory_id or "").strip().removesuffix(".md")
-    if memory_id == ROOT_ID:
-        return memory_id
-    if not ID_RE.match(memory_id) or ".." in memory_id or memory_id.endswith("."):
+    if not _is_id(memory_id):
         raise MemoryError_(
             f"invalid memory id {memory_id!r}. Use e.g. 'MEMORY', 'global/rules', 'domains/cooking', "
             "'projects/demo-app', 'events/2026/12/2026-12-03-xxx' (lowercase a-z 0-9 . _ -)."
@@ -68,7 +77,10 @@ def parse(text: str) -> tuple[dict, str]:
     if text.startswith("---\n"):
         end = text.find("\n---", 4)
         if end != -1:
-            meta = yaml.safe_load(text[4:end]) or {}
+            try:
+                meta = yaml.safe_load(text[4:end]) or {}
+            except (yaml.YAMLError, ValueError) as e:
+                raise MemoryError_(f"the front matter is not valid YAML ({type(e).__name__})") from None
             body = text[end + 4:].lstrip("\n")
             return (meta if isinstance(meta, dict) else {}), body
     return {}, text
@@ -104,11 +116,28 @@ class Doc:
 
 
 def load_doc(memory_id: str) -> Doc | None:
+    """None if the note does not exist. MemoryError_ if it exists but cannot be read (a bad manual edit)."""
     p = id_to_path(memory_id)
     if not p.exists():
         return None
-    meta, body = parse(p.read_text(encoding="utf-8"))
-    return Doc(id=memory_id, meta=meta, body=body, path=p)
+    try:
+        meta, body = parse(p.read_text(encoding="utf-8"))
+        doc = Doc(id=memory_id, meta=meta, body=body, path=p)
+        doc.version  # must be a number: conflict checks depend on it
+    except (MemoryError_, UnicodeDecodeError, ValueError, TypeError) as e:
+        raise MemoryError_(f"{memory_id} cannot be read: {e}. Repair the file by hand; it was not changed.") from None
+    if not isinstance(meta.get("keywords"), (list, type(None))):
+        meta["keywords"] = [meta["keywords"]]
+    return doc
+
+
+def try_load_doc(memory_id: str) -> Doc | None:
+    """For code that goes through many notes: one that cannot be read is logged and skipped."""
+    try:
+        return load_doc(memory_id)
+    except MemoryError_ as e:
+        log.warning("skipped: %s", e)
+        return None
 
 
 def iter_ids() -> list[str]:
@@ -121,7 +150,7 @@ def iter_ids() -> list[str]:
             if p.is_symlink():
                 continue
             mid = p.relative_to(root).with_suffix("").as_posix()
-            if ID_RE.match(mid):
+            if _is_id(mid):
                 out.append(mid)
     return out
 

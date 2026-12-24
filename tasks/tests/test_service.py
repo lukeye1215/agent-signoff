@@ -252,3 +252,55 @@ def test_summary_and_dashboard(A):
     assert s["status"] == "running" and s["done_so_far"] == ["scaffolded service"] and s["next_action"] == "write tests"
     d = S.get_dashboard_summary(A["owner"])
     assert d["totals"]["executing"] == 1 and d["workload"]["worker"]["executing"] == 1
+
+
+# ---------------------------------------------------------------- v0.1.1: guarantees that could be bypassed
+@pytest.mark.parametrize("value", [False, None])
+@pytest.mark.parametrize("who", ["duet", "chatgpt"])
+def test_only_owner_can_remove_human_approval(A, who, value):
+    """null used to pass the check for `false` and was then stored as false."""
+    tid = mk(A, requires_human_approval=True)["id"]
+    with pytest.raises((PermissionDenied, ValidationFailed)):
+        S.update_task(A[who], tid, 1, TaskFields.model_validate({"requires_human_approval": value}))
+    assert S.get_task(A["owner"], tid)["requires_human_approval"] is True
+
+
+@pytest.mark.parametrize("field", ["title", "description", "priority", "objectives", "non_goals", "constraints",
+                                   "acceptance_criteria", "max_retries", "requires_human_approval"])
+def test_null_is_not_a_value_for_required_fields(A, field):
+    tid = mk(A)["id"]
+    before = S.get_task(A["owner"], tid)
+    with pytest.raises(ValidationFailed, match=field):
+        S.update_task(A["owner"], tid, 1, TaskFields.model_validate({field: None}))
+    assert S.get_task(A["owner"], tid)[field] == before[field]
+
+
+def test_null_still_clears_optional_fields(A):
+    tid = mk(A, budget="1h")["id"]
+    S.update_task(A["owner"], tid, 1, TaskFields(budget=None))
+    assert S.get_task(A["owner"], tid)["budget"] is None
+
+
+def test_retry_limit_needs_the_owner(A):
+    tid = mk(A, max_retries=0)["id"]
+    to_review(A, tid)
+    assert review(A, tid, "request_revision")["status"] == "blocked"
+
+    def v():
+        return S.get_task(A["owner"], tid)["version"]
+    # the executor cannot carry on by itself, by either route
+    assert "start" not in S.get_task(A["worker"], tid)["available_actions"]
+    with pytest.raises(InvalidTransition, match="max_retries"):
+        S.start_task(A["worker"], tid, v())
+    with pytest.raises(InvalidTransition, match="max_retries"):
+        S.report_progress(A["worker"], tid, "carrying on", state="running")
+    # an agent manager can neither raise the limit nor get round it by reassigning
+    with pytest.raises(PermissionDenied, match="only the owner"):
+        S.update_task(A["duet"], tid, v(), TaskFields(max_retries=5))
+    S.reassign_task(A["duet"], tid, v(), "try again", assigned_to="worker", confirm_previous_executor_stopped=True)
+    with pytest.raises(InvalidTransition, match="max_retries"):
+        S.claim_task(A["worker"], tid, v())
+    # the owner decides to allow another round
+    S.update_task(A["owner"], tid, v(), TaskFields(max_retries=1))
+    to_review(A, tid)
+    assert review(A, tid, "pass")["status"] in ("completed", "awaiting_approval")

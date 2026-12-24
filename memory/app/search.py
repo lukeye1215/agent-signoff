@@ -55,7 +55,7 @@ def rebuild() -> int:
         c.execute("DELETE FROM docs")
     n = 0
     for mid in files.iter_ids():
-        doc = files.load_doc(mid)
+        doc = files.try_load_doc(mid)
         if doc:
             upsert(doc)
             n += 1

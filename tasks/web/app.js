@@ -363,7 +363,9 @@ function taskFields(task = {}) {
       h("div", {}, h("label", {}, "Priority"), h("select", { name: "priority" }, ["P0", "P1", "P2", "P3"].map(p =>
         h("option", { value: p, selected: (task.priority || "P2") === p }, p)))),
       h("div", {}, h("label", {}, "Due"), h("input", { name: "due_at", type: "datetime-local",
-        value: task.due_at ? localInput(task.due_at) : "" }))),
+        value: task.due_at ? localInput(task.due_at) : "" })),
+      h("div", {}, h("label", {}, "Revision limit (0–10)"), h("input", { name: "max_retries", type: "number", min: 0, max: 10,
+        required: true, value: String(task.max_retries ?? 2) }))),
     h("label", {}, "Acceptance criteria (one per line, numbered AC1, AC2…)"), h("textarea", { name: "acceptance_criteria" }, ac),
     h("label", {}, "Objectives (one per line)"), h("textarea", { name: "objectives" }, (task.objectives || []).join("\n")),
     h("label", {}, "Constraints (one per line)"), h("textarea", { name: "constraints" }, (task.constraints || []).join("\n")),
@@ -376,7 +378,7 @@ function taskFields(task = {}) {
 
 function collectFields(fd) {
   const out = { title: fd.get("title"), description: fd.get("description") || "", priority: fd.get("priority"),
-    project: fd.get("project") || null, category: fd.get("category") || null,
+    max_retries: Number(fd.get("max_retries")), project: fd.get("project") || null, category: fd.get("category") || null,
     acceptance_criteria: lines(fd.get("acceptance_criteria")).map((d, i) => ({ id: `AC${i + 1}`, description: d })),
     objectives: lines(fd.get("objectives")), constraints: lines(fd.get("constraints")),
     memory_refs: lines(fd.get("memory_refs")), requires_human_approval: fd.get("requires_human_approval") === "on" };

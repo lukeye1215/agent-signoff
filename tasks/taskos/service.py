@@ -142,6 +142,23 @@ def _fields_dict(m: TaskFields, exclude_unset: bool = True) -> dict:
     return d
 
 
+# Fields that null clears. For every other field null is refused: it is not a value, and must never act like one
+# (a null `requires_human_approval` used to be stored as false).
+CLEARABLE = {"category", "project", "parent_task_id", "max_runtime_seconds", "budget", "due_at", "next_action"}
+
+
+def _retries_used_up(t: dict) -> bool:
+    return t["retry_count"] > t["max_retries"]
+
+
+def _check_retries(t: dict) -> None:
+    """Past the limit nobody works on the task until the owner raises max_retries."""
+    if _retries_used_up(t):
+        raise InvalidTransition(f"max_retries={t['max_retries']} reached on task {t['id']}; the owner must raise "
+                                "max_retries (or cancel) before work continues",
+                                retry_count=t["retry_count"], max_retries=t["max_retries"])
+
+
 def actions_for(agent: Agent, t: dict) -> list[str]:
     """Which actions this agent could take right now (for LLMs and the UI). Advisory; the server re-checks."""
     checks = {
@@ -153,8 +170,8 @@ def actions_for(agent: Agent, t: dict) -> list[str]:
     status_actions = set(allowed_actions(t["status"]))
     candidates = []
     if "publish" in status_actions: candidates.append("publish")
-    if "claim" in status_actions: candidates.append("claim")
-    if "start" in status_actions: candidates.append("start")
+    if "claim" in status_actions and not _retries_used_up(t): candidates.append("claim")
+    if "start" in status_actions and not _retries_used_up(t): candidates.append("start")
     if t["status"] in ("claimed", "running", "blocked"): candidates += ["report_progress", "renew_lease"]
     if t["status"] == "stalled": candidates.append("renew_lease")
     if "submit" in status_actions: candidates.append("submit")
@@ -351,13 +368,18 @@ def update_task(actor: Agent, task_id: str, expected_version: int, changes: Task
     fields = _fields_dict(changes)
     if not fields:
         raise ValidationFailed("no fields to update")
+    nulls = sorted(k for k, v in fields.items() if v is None and k not in CLEARABLE)
+    if nulls:
+        raise ValidationFailed(f"null is not allowed for {nulls}; leave a field out to keep its value")
 
     def policy(a, t):
         policies.check_edit(a, t, set(fields))
         if t["status"] in TERMINAL:
             raise InvalidTransition(f"task {t['id']} is {t['status']}; it can no longer be edited")
-        if t["requires_human_approval"] and fields.get("requires_human_approval") is False and not a.is_owner:
+        if t["requires_human_approval"] and not fields.get("requires_human_approval", True) and not a.is_owner:
             raise PermissionDenied("only the owner may remove the human-approval requirement")
+        if _retries_used_up(t) and fields.get("max_retries", t["max_retries"]) != t["max_retries"] and not a.is_owner:
+            raise PermissionDenied("the retry limit was reached; only the owner may change max_retries now")
 
     def apply(c, t):
         if "dependency_ids" in fields or "parent_task_id" in fields:
@@ -372,6 +394,7 @@ def claim_task(actor: Agent, task_id: str, expected_version: int, lease_seconds:
     lease_seconds = _lease(lease_seconds)
 
     def apply(c, t):
+        _check_retries(t)
         deps = t["dependency_ids"]
         if deps:
             rows = c.execute(f"SELECT id, status FROM tasks WHERE id IN ({','.join('?' * len(deps))})", deps).fetchall()
@@ -395,6 +418,7 @@ def _lease(s: int | None) -> int:
 
 def start_task(actor: Agent, task_id: str, expected_version: int) -> dict:
     def apply(c, t):
+        _check_retries(t)
         f = {"blocker": None}
         if not t["started_at"]:
             f["started_at"] = now_iso()
@@ -434,6 +458,7 @@ def report_progress(actor: Agent, task_id: str, summary: str, completed_items: l
         else:
             f["blocker"] = None
             if t["status"] in ("claimed", "blocked"):
+                _check_retries(t)
                 sm = "start"
                 if not t["started_at"]:
                     f["started_at"] = now_iso()
@@ -491,7 +516,7 @@ def _revision_fields(t: dict, feedback: dict) -> tuple[dict, str]:
     if rc > t["max_retries"]:
         return ({"retry_count": rc, "last_review": feedback,
                  "blocker": f"max_retries={t['max_retries']} reached; needs a human decision "
-                            "(raise max_retries and reassign, or cancel)"}, "exhausted")
+                            "(the owner raises max_retries, or cancel)"}, "exhausted")
     return {"retry_count": rc, "last_review": feedback, "next_action": "address review feedback"}, "revision"
 
 

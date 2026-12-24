@@ -24,7 +24,9 @@ Consent page: no agent profile is preselected, and Enter submits Approve rather 
 - No status field in `update_task`. All status changes go through the transition table.
 - `submit_result` needs evidence for every required acceptance criterion; `review pass` needs `met=true` for every required criterion.
 - `requires_human_approval` tasks can only complete through `approve_task`.
-- Optimistic locking on every write; idempotency keys per creator.
+- `null` is refused for every field that must have a value. In v0.1.0 an agent that could edit a task could send `requires_human_approval: null`, which was stored as "no" (fixed in v0.1.1).
+- After the revision limit nobody can claim or start the task until the owner raises `max_retries`. In v0.1.0 the executor could simply carry on (fixed in v0.1.1).
+- Optimistic locking on writes (optional for progress and lease renewal); idempotency keys per creator.
 - Cancelling reports explicitly that no process was stopped.
 
 ## Platform

@@ -259,3 +259,49 @@ def test_deny_read_cannot_be_bypassed(env):
 def test_content_size_cap(env):
     with pytest.raises(MemoryError_, match="too large"):
         service.update_memory(env["claude-code"], "projects/big", "x" * 100_001, expected_version=0)
+
+
+# ---------------------------------------------------------------- v0.1.1: one note must have exactly one id
+@pytest.mark.parametrize("alias", ["global/profile.md.md", "global/profile\n.md", "global/profile.md\n.md",
+                                   "MEMORY.md.md", "MEMORY\n.md"])
+def test_other_spellings_of_an_id_are_refused(env, alias):
+    """Permissions are checked on the id, so a second spelling of it would skip deny_read and protection."""
+    for call in (lambda: service.read_memory(env["chatgpt"], alias),
+                 lambda: service.get_memory_history(env["chatgpt"], alias),
+                 lambda: service.update_memory(env["claude-code"], alias, "x", expected_version=0),
+                 lambda: files.id_to_path(alias)):
+        with pytest.raises(MemoryError_):
+            call()
+
+
+def test_one_broken_note_does_not_take_the_rest_down(env):
+    a = env["claude-code"]
+    service.update_memory(a, "domains/good", "about penguins", expected_version=0)
+    service.update_memory(a, "domains/bad", "about penguins too", expected_version=0)
+    path = files.id_to_path("domains/bad")
+    for broken in (b"---\ntitle: [oops\n---\nhello", b"---\nversion: one\n---\nhello", b"\xff\xfe not utf-8"):
+        path.write_bytes(broken)
+        service.init_storage()  # a restart still works
+        notes = {n["id"]: n for n in service.list_memory(a)}
+        assert notes["domains/good"]["status"] == "active" and notes["domains/bad"]["status"] == "unreadable"
+        assert "domains/good" in [n["id"] for n in service.get_context(a, "penguins")["loaded"]]
+        assert [n["id"] for n in service.search_memory(a, "penguins")] == ["domains/good"]
+        with pytest.raises(MemoryError_, match="domains/bad"):
+            service.read_memory(a, "domains/bad")
+        # nobody can write over it until a human has repaired it
+        with pytest.raises(MemoryError_, match="domains/bad"):
+            service.update_memory(a, "domains/bad", "x", expected_version=0)
+        assert path.read_bytes() == broken
+
+
+def test_broken_note_is_reported_only_to_agents_that_may_read_it(env):
+    files.id_to_path("global/profile").write_bytes(b"---\ntitle: [oops\n---\nhello")
+    assert "global/profile" not in [n["id"] for n in service.list_memory(env["chatgpt"])]
+
+
+def test_note_broken_after_indexing_is_skipped(env):
+    a = env["claude-code"]
+    service.update_memory(a, "domains/bad", "about penguins", expected_version=0)
+    files.id_to_path("domains/bad").write_bytes(b"---\ntitle: [oops\n---\nhello")
+    assert service.search_memory(a, "penguins") == []
+    assert "domains/bad" not in [n["id"] for n in service.get_context(a, "penguins")["loaded"]]

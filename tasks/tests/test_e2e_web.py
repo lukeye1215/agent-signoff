@@ -118,6 +118,42 @@ def test_dashboard_flow(srv, browser):
     page.close()
 
 
+def test_owner_raises_the_revision_limit(srv, browser):
+    """At the limit only the owner can let work continue, so the dashboard must offer it."""
+    page = browser.new_page()
+    page.goto(srv.base + "/")
+    page.fill("#pw", PW)
+    page.click("button[type=submit]")
+    page.wait_for_selector("h1:has-text('Overview')")
+    page.click("nav a[data-r=new]")
+    page.fill("input[name=title]", "E2E: revision limit")
+    page.fill("input[name=project]", "demo-app")
+    page.fill("textarea[name=acceptance_criteria]", "It works")
+    page.fill("input[name=max_retries]", "0")
+    page.select_option("select[name=assigned_to]", "worker")
+    page.select_option("select[name=reviewer_agent]", "owner")
+    page.click("button:has-text('Create task')")
+    page.wait_for_selector("h1:has-text('E2E: revision limit')")
+    tid = page.url.rsplit("/", 1)[-1]
+    t = worker_api(srv, "POST", f"/tasks/{tid}/claim", json={"expected_version": 1})
+    t = worker_api(srv, "POST", f"/tasks/{tid}/start", json={"expected_version": t["version"]})
+    worker_api(srv, "POST", f"/tasks/{tid}/submit", json={"expected_version": t["version"], "result": {
+        "result_summary": "x", "evidence": [{"criterion_id": "AC1", "kind": "note", "description": "x"}]}})
+    page.reload()
+    page.click("button:text-is('Review')")
+    page.select_option("select[name=verdict]", "request_revision")
+    page.fill("textarea[name=notes]", "Not yet")
+    page.click("button:has-text('Submit review')")
+    page.wait_for_selector(".chip:has-text('Blocked')")
+    page.click("button:has-text('Edit task')")
+    page.fill("input[name=max_retries]", "1")
+    page.click("button:has-text('Save changes')")
+    page.wait_for_selector("text=1 / 1")
+    v = worker_api(srv, "GET", f"/tasks/{tid}")["version"]
+    assert worker_api(srv, "POST", f"/tasks/{tid}/start", json={"expected_version": v})["status"] == "running"
+    page.close()
+
+
 def test_mobile_layout(srv, browser):
     ctx = browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True)
     page = ctx.new_page()

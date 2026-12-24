@@ -47,7 +47,7 @@ Exact table: `taskos/state_machine.py`.
   - the original executor's `renew_lease` resumes the task;
   - a manager or owner can hand it to someone else only with `confirm_previous_executor_stopped=true`;
   - nobody else can claim a stalled task. This prevents two executors working on the same repo.
-- **Bounded retries**: `request_revision` increments `retry_count`. Above `max_retries` the task becomes `blocked` for a human.
+- **Bounded retries**: `request_revision` increments `retry_count`. Above `max_retries` the task becomes `blocked`; only the owner can raise the limit (Edit task in the dashboard) so that work continues.
 - **Restart safety**: all state is in SQLite on a volume. Tested by restarting the process and the container.
 
 ## Memory OS integration (v0.1)
