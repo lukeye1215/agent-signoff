@@ -2,8 +2,9 @@ FROM python:3.13-slim
 RUN apt-get update && apt-get install -y --no-install-recommends git tzdata && rm -rf /var/lib/apt/lists/* \
  && groupadd -g 10001 memory && useradd -u 10001 -g 10001 -m -s /usr/sbin/nologin memory
 WORKDIR /srv
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+COPY requirements*.txt ./
+ARG MEANING=""
+RUN pip install --no-cache-dir -r requirements.txt ${MEANING:+-r requirements-meaning.txt}
 COPY app ./app
 ENV MEMORY_DATA_DIR=/data MEMORY_CONFIG=/config/agents.yaml HOST=0.0.0.0 PORT=8780 \
     PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1

@@ -31,7 +31,7 @@ Design choices, each for "simple, stable, transparent":
 | One process, one write lock (thread lock + `flock`) | Plenty for one person's traffic; no lost updates even if two containers share the volume. |
 | Optimistic lock via `version` in front matter | Agents can't silently overwrite each other; conflicts are explicit and carry who/when. |
 | Approval via CLI, not via MCP | A compromised or confused agent cannot approve its own rule change. |
-| No vector DB / graph | FTS5 + routing table + keywords is enough at personal scale and is explainable. |
+| No vector DB / graph | FTS5 + routing table + keywords is explainable. The optional search by meaning compares all paragraphs directly, which is fast enough at personal scale. |
 
 ## 2. Directory layout
 
@@ -47,6 +47,7 @@ data/memory/                      (git repo)
 └── _proposals/{pending,approved,rejected}/p-*.md  approval queue (not readable via MCP tools)
 data/state/
 ├── index.sqlite3                 FTS5 index (rebuildable)
+├── meaning.sqlite3               optional: paragraphs and vectors (rebuildable)
 ├── audit.jsonl                   every tool call: ts, agent, tool, target, ok, detail
 └── write.lock
 ```
@@ -91,6 +92,13 @@ Metadata lives per file (not per bullet). Per-entry provenance comes from git an
 3. FTS5 search on the task text adds a small bonus (and can surface events).
 4. Pack in order (always-load first, then score) until `token_budget` is used. A file that doesn't fit is truncated from the top (convention: put current state first) or listed in `skipped_over_budget`.
 5. The response also contains the compact routing index so the agent knows what else exists.
+6. Optional: `possibly_related` lists up to 3 further notes that are close in meaning. They are shown with a snippet, not loaded.
+
+**Search by meaning (`app/meaning.py`, off by default).** Set `MEMORY_MODEL_DIR` to a directory made by `scripts/get-model.sh`, or
+use `docker-compose.meaning.yml`. Notes are split into paragraphs; their vectors live in `state/meaning.sqlite3`, a cache like the FTS
+index. Permissions are applied before notes are compared. Saving a note does not run the model: missing vectors are computed in the
+background after a start, and by the next search. If the model cannot be used, an error is logged and word search goes on; restart
+after fixing it. Everything runs on the server, no text leaves it. Why there is no cut-off: [`eval/MEANING.md`](../eval/MEANING.md).
 
 Token estimate: 1 token per CJK character, 1 per 4 other characters — deliberately rough and conservative.
 
@@ -101,7 +109,7 @@ Token estimate: 1 token per CJK character, 1 per 4 other characters — delibera
 | `get_context` | `task: str`, `token_budget: int = 4000 (500–50000)`, `project: str?` | `{loaded:[{id,version,why,truncated,content}], skipped_over_budget, index, tokens_used}` |
 | `list_memory` | `scope?: index\|global\|domain\|project\|event`, `domain?`, `status?: active\|archived = active` | `[{id,title,scope,domain,status,version,updated_at,author_agent,summary}]` |
 | `read_memory` | `memory_id`, `at_commit?: hex` | `{id, version, meta, content}` |
-| `search_memory` | `query`, `limit = 10`, `scope?` | `[{…meta, score, snippet}]` |
+| `search_memory` | `query`, `limit = 10`, `scope?` | `[{…meta, score, snippet}]`; with search by meaning, up to 3 more with `possibly_related` instead of `score` |
 | `update_memory` | `memory_id`, `content`, `expected_version?: int` (0 = create), `mode: replace\|append = append`, `title? summary? keywords? domain? status?` | `{id, version, commit, created}` or error `CONFLICT: … at version N (last by X at T)` |
 | `propose_memory` | `memory_id`, `content`, `reason`, `mode = append` | `{proposal_id, status: pending, base_version}` |
 | `wrap_up_session` | `summary`, `project?`, `progress?`, `decisions?: [str]`, `next_actions?: [str]`, `rule_proposals?: [{target, content, reason, mode}]`, `title?` | `{event, project, proposals, errors}` |

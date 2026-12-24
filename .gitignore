@@ -17,3 +17,5 @@ config/*.yaml
 *.tar.gz
 *.bundle
 test-results/
+# embedding model for the optional search by meaning (memory/scripts/get-model.sh)
+model/

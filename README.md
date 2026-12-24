@@ -69,7 +69,7 @@ server's rules. They say **nothing about how good AI reviewers are at finding mi
 
 ### Memory search
 
-Memory OS finds notes with plain full-text search, no embeddings. I tested it on fictional notes in Chinese, Japanese and
+By default, Memory OS finds notes with plain full-text search. I tested it on fictional notes in Chinese, Japanese and
 English. Whole questions in Chinese or Japanese found nothing, because they have no spaces and were searched as one long
 phrase. I froze a second set of notes and questions, fixed the search, and ran that set once:
 
@@ -81,11 +81,22 @@ phrase. I froze a second set of notes and questions, fixed the search, and ran t
 | Whole question, English | 5 / 5 | 5 / 5 |
 | Nothing to find (correct: no result) | 10 / 10 | 10 / 10 |
 
-What it still cannot do, from the first set (30 notes): a question in **different words** finds the note 2 times out of 15,
-and a question in **another language** 0 out of 15. Both would need synonyms or embeddings. Of 15 questions
-with no answer in memory, 3 still returned unrelated notes. The sets are small and were
+Word search still misses questions in **different words** or **another language**. My first try with embeddings failed its own
+test: a cut-off strict enough to keep unrelated notes out also removed right ones. So the optional second list has no cut-off. It is
+labelled "possibly related", and the agent decides. I checked with new questions whether Claude can answer from the results:
+
+| Right answers (24 notes) | Words only | + possibly related |
+|---|---|---|
+| Different words | 7 / 18 | **18 / 18** |
+| Another language | 1 / 22 | **13 / 22** |
+| No answer in the notes (correct: say so) | 23 / 23 | 23 / 23 |
+
+With 101 notes, "different words" still finds every note, but "another language" drops from 12 to 6 of 22 in the finished version.
+It is off by default, and needs a 135 MB download and about 700 MB of memory. The model runs locally. [Both rounds, including the failed one](memory/eval/MEANING.md).
+
+The sets are small and were
 written with the same AI assistant that wrote the fix, so read these as rough strengths and weaknesses, not as accuracy
-in real use. Reproduce with `python -m eval.retrieval` and `python -m eval.retrieval holdout` in `memory/`.
+in real use. Reproduce the first table with `python -m eval.retrieval` and `python -m eval.retrieval holdout` in `memory/`.
 
 ## What is in here
 

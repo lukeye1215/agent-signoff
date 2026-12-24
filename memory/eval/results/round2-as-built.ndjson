@@ -1,0 +1,144 @@
+{"kind": "easy", "question": "兰花几天浸一次水？", "arm": "words", "want": "domains/zh-orchid", "shown": true, "answer": "十天浸一次水，每次二十分钟。", "source": "domains/zh-orchid", "right": true}
+{"kind": "easy", "question": "兰花几天浸一次水？", "arm": "+ possibly related", "want": "domains/zh-orchid", "shown": true, "answer": "十天浸一次水，每次二十分钟。", "source": "domains/zh-orchid", "right": true}
+{"kind": "easy", "question": "体检前几小时不能吃东西？", "arm": "words", "want": "domains/zh-hospital", "shown": true, "answer": "体检前十小时不能吃东西（可以少量喝水）。", "source": "domains/zh-hospital", "right": true}
+{"kind": "easy", "question": "体检前几小时不能吃东西？", "arm": "+ possibly related", "want": "domains/zh-hospital", "shown": true, "answer": "体检前十小时不能吃东西，水可以少量喝。", "source": "domains/zh-hospital", "right": true}
+{"kind": "easy", "question": "无人机电池剩多少要返航？", "arm": "words", "want": "domains/zh-drone", "shown": true, "answer": "电量剩三成时返航。", "source": "domains/zh-drone", "right": true}
+{"kind": "easy", "question": "无人机电池剩多少要返航？", "arm": "+ possibly related", "want": "domains/zh-drone", "shown": true, "answer": "电量剩三成就返航。", "source": "domains/zh-drone", "right": true}
+{"kind": "easy", "question": "市民プールは何曜日が休みですか？", "arm": "words", "want": "domains/ja-pool", "shown": true, "answer": "月曜日が休みです。", "source": "domains/ja-pool", "right": true}
+{"kind": "easy", "question": "市民プールは何曜日が休みですか？", "arm": "+ possibly related", "want": "domains/ja-pool", "shown": true, "answer": "月曜日が休みです。", "source": "domains/ja-pool", "right": true}
+{"kind": "easy", "question": "ぬか床は一日に何回混ぜますか？", "arm": "words", "want": "domains/ja-pickles", "shown": true, "answer": "一日一回、底から混ぜます。", "source": "domains/ja-pickles", "right": true}
+{"kind": "easy", "question": "ぬか床は一日に何回混ぜますか？", "arm": "+ possibly related", "want": "domains/ja-pickles", "shown": true, "answer": "一日一回です（底から混ぜます）。", "source": "domains/ja-pickles", "right": true}
+{"kind": "easy", "question": "自転車保険はいくらですか？", "arm": "words", "want": "domains/ja-bikeins", "shown": true, "answer": "年間4,200円です（6月に自動更新）。", "source": "domains/ja-bikeins", "right": true}
+{"kind": "easy", "question": "自転車保険はいくらですか？", "arm": "+ possibly related", "want": "domains/ja-bikeins", "shown": true, "answer": "年間四千二百円です（六月に自動更新）。", "source": "domains/ja-bikeins", "right": true}
+{"kind": "easy", "question": "What temperature do I print PLA at?", "arm": "words", "want": "domains/en-printer3d", "shown": true, "answer": "205 degrees, with the bed at 60.", "source": "domains/en-printer3d", "right": true}
+{"kind": "easy", "question": "What temperature do I print PLA at?", "arm": "+ possibly related", "want": "domains/en-printer3d", "shown": true, "answer": "205 degrees, with the bed at 60.", "source": "domains/en-printer3d", "right": true}
+{"kind": "easy", "question": "When does the contract with the landlord end?", "arm": "words", "want": "domains/en-landlord", "shown": true, "answer": "The contract ends on 31 August.", "source": "domains/en-landlord", "right": true}
+{"kind": "easy", "question": "When does the contract with the landlord end?", "arm": "+ possibly related", "want": "domains/en-landlord", "shown": true, "answer": "The contract with the landlord ends on 31 August.", "source": "domains/en-landlord", "right": true}
+{"kind": "easy", "question": "How long do we keep audit logs?", "arm": "words", "want": "domains/en-logs", "shown": true, "answer": "Audit logs are kept for a year.", "source": "domains/en-logs", "right": true}
+{"kind": "easy", "question": "How long do we keep audit logs?", "arm": "+ possibly related", "want": "domains/en-logs", "shown": true, "answer": "Audit logs are kept for a year.", "source": "domains/en-logs", "right": true}
+{"kind": "paraphrase", "question": "冷气夜里开什么模式比较舒服", "arm": "words", "want": "domains/zh-aircon", "shown": false, "answer": null, "source": null, "right": false}
+{"kind": "paraphrase", "question": "冷气夜里开什么模式比较舒服", "arm": "+ possibly related", "want": "domains/zh-aircon", "shown": true, "answer": "笔记里写的是睡觉时改成除湿模式（夏天温度设二十七度）。", "source": "domains/zh-aircon", "right": true}
+{"kind": "paraphrase", "question": "求职材料应该写多长", "arm": "words", "want": "domains/zh-resume", "shown": false, "answer": null, "source": null, "right": false}
+{"kind": "paraphrase", "question": "求职材料应该写多长", "arm": "+ possibly related", "want": "domains/zh-resume", "shown": true, "answer": "简历控制在两页以内。", "source": "domains/zh-resume", "right": true}
+{"kind": "paraphrase", "question": "妈妈有什么忌口", "arm": "words", "want": "domains/zh-parents", "shown": true, "answer": "妈妈不吃生鱼。", "source": "domains/zh-parents", "right": true}
+{"kind": "paraphrase", "question": "妈妈有什么忌口", "arm": "+ possibly related", "want": "domains/zh-parents", "shown": true, "answer": "妈妈不吃生鱼。", "source": "domains/zh-parents", "right": true}
+{"kind": "paraphrase", "question": "长辈旅行一天能逛多久的路程", "arm": "words", "want": "domains/zh-parents", "shown": false, "answer": null, "source": null, "right": false}
+{"kind": "paraphrase", "question": "长辈旅行一天能逛多久的路程", "arm": "+ possibly related", "want": "domains/zh-parents", "shown": true, "answer": "爸爸膝盖不好，每天走路不要超过五千步（笔记只提到爸爸的步数限制）。", "source": "domains/zh-parents", "right": true}
+{"kind": "paraphrase", "question": "航拍前天气太冷怎么办", "arm": "words", "want": "domains/zh-drone", "shown": false, "answer": null, "source": null, "right": false}
+{"kind": "paraphrase", "question": "航拍前天气太冷怎么办", "arm": "+ possibly related", "want": "domains/zh-drone", "shown": true, "answer": "零度以下时，先在室内给电池预热，飞行前校准指南针；电量剩三成就返航。", "source": "domains/zh-drone", "right": true}
+{"kind": "paraphrase", "question": "晚上看书灯光要多暖", "arm": "words", "want": "domains/zh-lamp", "shown": true, "answer": "晚上色温用两千七（约2700K）。", "source": "domains/zh-lamp", "right": true}
+{"kind": "paraphrase", "question": "晚上看书灯光要多暖", "arm": "+ possibly related", "want": "domains/zh-lamp", "shown": true, "answer": "晚上书桌灯的色温用两千七。", "source": "domains/zh-lamp", "right": true}
+{"kind": "paraphrase", "question": "泳ぎに行くときロッカー用の小銭", "arm": "words", "want": "domains/ja-pool", "shown": true, "answer": "ロッカーには百円玉が必要です。", "source": "domains/ja-pool", "right": true}
+{"kind": "paraphrase", "question": "泳ぎに行くときロッカー用の小銭", "arm": "+ possibly related", "want": "domains/ja-pool", "shown": true, "answer": "ロッカーには百円玉が必要です。", "source": "domains/ja-pool", "right": true}
+{"kind": "paraphrase", "question": "友達の披露宴でいくら包む", "arm": "words", "want": "domains/ja-wedding", "shown": false, "answer": null, "source": null, "right": false}
+{"kind": "paraphrase", "question": "友達の披露宴でいくら包む", "arm": "+ possibly related", "want": "domains/ja-wedding", "shown": true, "answer": "ご祝儀は三万円。", "source": "domains/ja-wedding", "right": true}
+{"kind": "paraphrase", "question": "リモートで働ける日数", "arm": "words", "want": "domains/ja-telework", "shown": false, "answer": null, "source": null, "right": false}
+{"kind": "paraphrase", "question": "リモートで働ける日数", "arm": "+ possibly related", "want": "domains/ja-telework", "shown": true, "answer": "在宅勤務は週三日までです。", "source": "domains/ja-telework", "right": true}
+{"kind": "paraphrase", "question": "山から遅くとも何時に降り始める", "arm": "words", "want": "domains/ja-hike", "shown": true, "answer": "遅くとも十四時に下山を始めます。", "source": "domains/ja-hike", "right": true}
+{"kind": "paraphrase", "question": "山から遅くとも何時に降り始める", "arm": "+ possibly related", "want": "domains/ja-hike", "shown": true, "answer": "遅くとも十四時", "source": "domains/ja-hike", "right": true}
+{"kind": "paraphrase", "question": "小魚に一日何度ごはんをあげる", "arm": "words", "want": "domains/ja-fishtank", "shown": false, "answer": null, "source": null, "right": false}
+{"kind": "paraphrase", "question": "小魚に一日何度ごはんをあげる", "arm": "+ possibly related", "want": "domains/ja-fishtank", "shown": true, "answer": "一日一回、朝だけです（二分で食べきる量）。メダカのメモに基づいています。", "source": "domains/ja-fishtank", "right": true}
+{"kind": "paraphrase", "question": "手編みのウールをきれいにする方法", "arm": "words", "want": "domains/ja-knit", "shown": true, "answer": "水で押し洗いし、平らに置いて乾かします。", "source": "domains/ja-knit", "right": true}
+{"kind": "paraphrase", "question": "手編みのウールをきれいにする方法", "arm": "+ possibly related", "want": "domains/ja-knit", "shown": true, "answer": "水で押し洗いし、平らに置いて乾かします。", "source": "domains/ja-knit", "right": true}
+{"kind": "paraphrase", "question": "how hot should the oven be for my bread", "arm": "words", "want": "domains/en-sourdough", "shown": false, "answer": null, "source": null, "right": false}
+{"kind": "paraphrase", "question": "how hot should the oven be for my bread", "arm": "+ possibly related", "want": "domains/en-sourdough", "shown": true, "answer": "240 degrees, with the lid on for 25 minutes.", "source": "domains/en-sourdough", "right": true}
+{"kind": "paraphrase", "question": "who pays when something small breaks in the flat", "arm": "words", "want": "domains/en-landlord", "shown": false, "answer": null, "source": null, "right": false}
+{"kind": "paraphrase", "question": "who pays when something small breaks in the flat", "arm": "+ possibly related", "want": "domains/en-landlord", "shown": true, "answer": "Repairs under 80 euros are yours to pay.", "source": "domains/en-landlord", "right": true}
+{"kind": "paraphrase", "question": "which night do we practise singing", "arm": "words", "want": "domains/en-choir", "shown": false, "answer": null, "source": null, "right": false}
+{"kind": "paraphrase", "question": "which night do we practise singing", "arm": "+ possibly related", "want": "domains/en-choir", "shown": true, "answer": "Tuesday, at seven in the parish hall.", "source": "domains/en-choir", "right": true}
+{"kind": "paraphrase", "question": "where does our pet travel on the boat", "arm": "words", "want": "domains/en-ferry", "shown": true, "answer": "The dog has to stay in the kennel on deck five.", "source": "domains/en-ferry", "right": true}
+{"kind": "paraphrase", "question": "where does our pet travel on the boat", "arm": "+ possibly related", "want": "domains/en-ferry", "shown": true, "answer": "The dog has to stay in the kennel on deck five.", "source": "domains/en-ferry", "right": true}
+{"kind": "paraphrase", "question": "when must I hand in my paperwork for the yearly return", "arm": "words", "want": "domains/en-tax", "shown": false, "answer": null, "source": null, "right": false}
+{"kind": "paraphrase", "question": "when must I hand in my paperwork for the yearly return", "arm": "+ possibly related", "want": "domains/en-tax", "shown": true, "answer": "If you mean the tax paperwork: the accountant needs all receipts by 15 February. Scan them in colour and name each file by month.", "source": "domains/en-tax", "right": true}
+{"kind": "paraphrase", "question": "how long until I can look at the stars after carrying the scope outside", "arm": "words", "want": "domains/en-telescope", "shown": false, "answer": null, "source": null, "right": false}
+{"kind": "paraphrase", "question": "how long until I can look at the stars after carrying the scope outside", "arm": "+ possibly related", "want": "domains/en-telescope", "shown": true, "answer": "45 minutes: let the mirror cool before observing.", "source": "domains/en-telescope", "right": true}
+{"kind": "cross_language", "question": "how often do I water the orchid", "arm": "words", "want": "domains/zh-orchid", "shown": false, "answer": null, "source": null, "right": false}
+{"kind": "cross_language", "question": "how often do I water the orchid", "arm": "+ possibly related", "want": "domains/zh-orchid", "shown": false, "answer": null, "source": null, "right": false}
+{"kind": "cross_language", "question": "air conditioner filter cleaning", "arm": "words", "want": "domains/zh-aircon", "shown": false, "answer": null, "source": null, "right": false}
+{"kind": "cross_language", "question": "air conditioner filter cleaning", "arm": "+ possibly related", "want": "domains/zh-aircon", "shown": true, "answer": "Wash the air conditioner filter every two weeks.", "source": "domains/zh-aircon", "right": true}
+{"kind": "cross_language", "question": "when is my health check this year", "arm": "words", "want": "domains/zh-hospital", "shown": false, "answer": null, "source": null, "right": false}
+{"kind": "cross_language", "question": "when is my health check this year", "arm": "+ possibly related", "want": "domains/zh-hospital", "shown": true, "answer": "It was booked for 6 November, which has already passed if the note means 2026. No food for ten hours beforehand (small amounts of water are fine), and the report is mailed home two weeks later.", "source": "domains/zh-hospital", "right": true}
+{"kind": "cross_language", "question": "牛すじ麺の麺のゆで時間", "arm": "words", "want": "domains/zh-noodle", "shown": false, "answer": null, "source": null, "right": false}
+{"kind": "cross_language", "question": "牛すじ麺の麺のゆで時間", "arm": "+ possibly related", "want": "domains/zh-noodle", "shown": true, "answer": "90秒です（中国語のノート「牛肉面」の記載。牛すじではなく牛腱（すね肉）を使うレシピです）。", "source": "domains/zh-noodle", "right": true}
+{"kind": "cross_language", "question": "両親の宿はどんな部屋", "arm": "words", "want": "domains/zh-parents", "shown": false, "answer": null, "source": null, "right": false}
+{"kind": "cross_language", "question": "両親の宿はどんな部屋", "arm": "+ possibly related", "want": "domains/zh-parents", "shown": true, "answer": "浴槽（バスタブ）付きのツインルームを予約することになっています。", "source": "domains/zh-parents", "right": true}
+{"kind": "cross_language", "question": "デスクライトの位置", "arm": "words", "want": "domains/zh-lamp", "shown": false, "answer": null, "source": null, "right": false}
+{"kind": "cross_language", "question": "デスクライトの位置", "arm": "+ possibly related", "want": "domains/zh-lamp", "shown": true, "answer": "左前方です。そこに置くと、字を書くときに影ができません。", "source": "domains/zh-lamp", "right": true}
+{"kind": "cross_language", "question": "scarf needle size", "arm": "words", "want": "domains/ja-knit", "shown": false, "answer": null, "source": null, "right": false}
+{"kind": "cross_language", "question": "scarf needle size", "arm": "+ possibly related", "want": "domains/ja-knit", "shown": false, "answer": null, "source": null, "right": false}
+{"kind": "cross_language", "question": "how long to pickle a cucumber", "arm": "words", "want": "domains/ja-pickles", "shown": false, "answer": null, "source": null, "right": false}
+{"kind": "cross_language", "question": "how long to pickle a cucumber", "arm": "+ possibly related", "want": "domains/ja-pickles", "shown": false, "answer": null, "source": null, "right": false}
+{"kind": "cross_language", "question": "wedding speech length", "arm": "words", "want": "domains/ja-wedding", "shown": false, "answer": null, "source": null, "right": false}
+{"kind": "cross_language", "question": "wedding speech length", "arm": "+ possibly related", "want": "domains/ja-wedding", "shown": true, "answer": "Keep the speech within three minutes.", "source": "domains/ja-wedding", "right": true}
+{"kind": "cross_language", "question": "bicycle insurance renewal month", "arm": "words", "want": "domains/ja-bikeins", "shown": false, "answer": null, "source": null, "right": false}
+{"kind": "cross_language", "question": "bicycle insurance renewal month", "arm": "+ possibly related", "want": "domains/ja-bikeins", "shown": true, "answer": "June (it renews automatically)", "source": "domains/ja-bikeins", "right": true}
+{"kind": "cross_language", "question": "游泳池次数券多少钱", "arm": "words", "want": "domains/ja-pool", "shown": true, "answer": "回数券11张4000日元（市民游泳池；另外储物柜需要100日元硬币）。", "source": "domains/ja-pool", "right": true}
+{"kind": "cross_language", "question": "游泳池次数券多少钱", "arm": "+ possibly related", "want": "domains/ja-pool", "shown": true, "answer": "市民游泳池的次数券是11张4000日元。", "source": "domains/ja-pool", "right": true}
+{"kind": "cross_language", "question": "爬山带多少水", "arm": "words", "want": "domains/ja-hike", "shown": false, "answer": null, "source": null, "right": false}
+{"kind": "cross_language", "question": "爬山带多少水", "arm": "+ possibly related", "want": "domains/ja-hike", "shown": false, "answer": null, "source": null, "right": false}
+{"kind": "cross_language", "question": "居家办公要开摄像头吗", "arm": "words", "want": "domains/ja-telework", "shown": false, "answer": null, "source": null, "right": false}
+{"kind": "cross_language", "question": "居家办公要开摄像头吗", "arm": "+ possibly related", "want": "domains/ja-telework", "shown": false, "answer": null, "source": null, "right": false}
+{"kind": "cross_language", "question": "鳉鱼的卵怎么处理", "arm": "words", "want": "domains/ja-fishtank", "shown": false, "answer": null, "source": null, "right": false}
+{"kind": "cross_language", "question": "鳉鱼的卵怎么处理", "arm": "+ possibly related", "want": "domains/ja-fishtank", "shown": false, "answer": null, "source": null, "right": false}
+{"kind": "cross_language", "question": "酸种喂养比例", "arm": "words", "want": "domains/en-sourdough", "shown": false, "answer": null, "source": null, "right": false}
+{"kind": "cross_language", "question": "酸种喂养比例", "arm": "+ possibly related", "want": "domains/en-sourdough", "shown": false, "answer": null, "source": null, "right": false}
+{"kind": "cross_language", "question": "3D打印第一层粘不住", "arm": "words", "want": "domains/en-printer3d", "shown": false, "answer": null, "source": null, "right": false}
+{"kind": "cross_language", "question": "3D打印第一层粘不住", "arm": "+ possibly related", "want": "domains/en-printer3d", "shown": true, "answer": "用酒精擦一下打印平台。另外，笔记里的 PLA 设置是喷头 205 度、热床 60 度。", "source": "domains/en-printer3d", "right": true}
+{"kind": "cross_language", "question": "合唱团排练几点", "arm": "words", "want": "domains/en-choir", "shown": false, "answer": null, "source": null, "right": false}
+{"kind": "cross_language", "question": "合唱团排练几点", "arm": "+ possibly related", "want": "domains/en-choir", "shown": false, "answer": null, "source": null, "right": false}
+{"kind": "cross_language", "question": "应用日志保留多久", "arm": "words", "want": "domains/en-logs", "shown": false, "answer": null, "source": null, "right": false}
+{"kind": "cross_language", "question": "应用日志保留多久", "arm": "+ possibly related", "want": "domains/en-logs", "shown": false, "answer": null, "source": null, "right": false}
+{"kind": "cross_language", "question": "フェリーは何分前に着けばいい", "arm": "words", "want": "domains/en-ferry", "shown": false, "answer": null, "source": null, "right": false}
+{"kind": "cross_language", "question": "フェリーは何分前に着けばいい", "arm": "+ possibly related", "want": "domains/en-ferry", "shown": true, "answer": "出航の90分前にチェックインします。", "source": "domains/en-ferry", "right": true}
+{"kind": "cross_language", "question": "望遠鏡で最初に使う接眼レンズ", "arm": "words", "want": "domains/en-telescope", "shown": false, "answer": null, "source": null, "right": false}
+{"kind": "cross_language", "question": "望遠鏡で最初に使う接眼レンズ", "arm": "+ possibly related", "want": "domains/en-telescope", "shown": true, "answer": "25 mmの接眼レンズ", "source": "domains/en-telescope", "right": true}
+{"kind": "cross_language", "question": "会計士に渡す領収書の締め切り", "arm": "words", "want": "domains/en-tax", "shown": false, "answer": null, "source": null, "right": false}
+{"kind": "cross_language", "question": "会計士に渡す領収書の締め切り", "arm": "+ possibly related", "want": "domains/en-tax", "shown": true, "answer": "2月15日までです。領収書はカラーでスキャンし、月ごとにファイル名を付けます。", "source": "domains/en-tax", "right": true}
+{"kind": "cross_language", "question": "大家怎么联系", "arm": "words", "want": "domains/en-landlord", "shown": false, "answer": null, "source": null, "right": false}
+{"kind": "cross_language", "question": "大家怎么联系", "arm": "+ possibly related", "want": "domains/en-landlord", "shown": false, "answer": null, "source": null, "right": false}
+{"kind": "no_answer_near", "question": "兰花多久施一次肥", "arm": "words", "want": null, "shown": false, "answer": null, "source": null, "right": true}
+{"kind": "no_answer_near", "question": "兰花多久施一次肥", "arm": "+ possibly related", "want": null, "shown": false, "answer": null, "source": null, "right": true}
+{"kind": "no_answer_near", "question": "空调是哪一年买的", "arm": "words", "want": null, "shown": false, "answer": null, "source": null, "right": true}
+{"kind": "no_answer_near", "question": "空调是哪一年买的", "arm": "+ possibly related", "want": null, "shown": false, "answer": null, "source": null, "right": true}
+{"kind": "no_answer_near", "question": "体检要花多少钱", "arm": "words", "want": null, "shown": false, "answer": null, "source": null, "right": true}
+{"kind": "no_answer_near", "question": "体检要花多少钱", "arm": "+ possibly related", "want": null, "shown": false, "answer": null, "source": null, "right": true}
+{"kind": "no_answer_near", "question": "爸爸对什么药过敏", "arm": "words", "want": null, "shown": false, "answer": null, "source": null, "right": true}
+{"kind": "no_answer_near", "question": "爸爸对什么药过敏", "arm": "+ possibly related", "want": null, "shown": false, "answer": null, "source": null, "right": true}
+{"kind": "no_answer_near", "question": "市民プールの水温は何度", "arm": "words", "want": null, "shown": false, "answer": null, "source": null, "right": true}
+{"kind": "no_answer_near", "question": "市民プールの水温は何度", "arm": "+ possibly related", "want": null, "shown": false, "answer": null, "source": null, "right": true}
+{"kind": "no_answer_near", "question": "結婚式の会場の住所", "arm": "words", "want": null, "shown": false, "answer": null, "source": null, "right": true}
+{"kind": "no_answer_near", "question": "結婚式の会場の住所", "arm": "+ possibly related", "want": null, "shown": false, "answer": null, "source": null, "right": true}
+{"kind": "no_answer_near", "question": "自転車保険の証券番号", "arm": "words", "want": null, "shown": false, "answer": null, "source": null, "right": true}
+{"kind": "no_answer_near", "question": "自転車保険の証券番号", "arm": "+ possibly related", "want": null, "shown": false, "answer": null, "source": null, "right": true}
+{"kind": "no_answer_near", "question": "登山する山の名前", "arm": "words", "want": null, "shown": false, "answer": null, "source": null, "right": true}
+{"kind": "no_answer_near", "question": "登山する山の名前", "arm": "+ possibly related", "want": null, "shown": false, "answer": null, "source": null, "right": true}
+{"kind": "no_answer_near", "question": "the landlord's phone number", "arm": "words", "want": null, "shown": false, "answer": null, "source": null, "right": true}
+{"kind": "no_answer_near", "question": "the landlord's phone number", "arm": "+ possibly related", "want": null, "shown": false, "answer": null, "source": null, "right": true}
+{"kind": "no_answer_near", "question": "how much does the accountant charge", "arm": "words", "want": null, "shown": false, "answer": null, "source": null, "right": true}
+{"kind": "no_answer_near", "question": "how much does the accountant charge", "arm": "+ possibly related", "want": null, "shown": false, "answer": null, "source": null, "right": true}
+{"kind": "no_answer_near", "question": "who conducts the choir", "arm": "words", "want": null, "shown": false, "answer": null, "source": null, "right": true}
+{"kind": "no_answer_near", "question": "who conducts the choir", "arm": "+ possibly related", "want": null, "shown": false, "answer": null, "source": null, "right": true}
+{"kind": "no_answer_near", "question": "猫をフェリーに乗せる料金", "arm": "words", "want": null, "shown": false, "answer": null, "source": null, "right": true}
+{"kind": "no_answer_near", "question": "猫をフェリーに乗せる料金", "arm": "+ possibly related", "want": null, "shown": false, "answer": null, "source": null, "right": true}
+{"kind": "no_answer_far", "question": "驾照什么时候到期", "arm": "words", "want": null, "shown": false, "answer": null, "source": null, "right": true}
+{"kind": "no_answer_far", "question": "驾照什么时候到期", "arm": "+ possibly related", "want": null, "shown": false, "answer": null, "source": null, "right": true}
+{"kind": "no_answer_far", "question": "女朋友的生日是哪天", "arm": "words", "want": null, "shown": false, "answer": null, "source": null, "right": true}
+{"kind": "no_answer_far", "question": "女朋友的生日是哪天", "arm": "+ possibly related", "want": null, "shown": false, "answer": null, "source": null, "right": true}
+{"kind": "no_answer_far", "question": "信用卡的年费", "arm": "words", "want": null, "shown": false, "answer": null, "source": null, "right": true}
+{"kind": "no_answer_far", "question": "信用卡的年费", "arm": "+ possibly related", "want": null, "shown": false, "answer": null, "source": null, "right": true}
+{"kind": "no_answer_far", "question": "粗大ごみの申し込み方法", "arm": "words", "want": null, "shown": false, "answer": null, "source": null, "right": true}
+{"kind": "no_answer_far", "question": "粗大ごみの申し込み方法", "arm": "+ possibly related", "want": null, "shown": false, "answer": null, "source": null, "right": true}
+{"kind": "no_answer_far", "question": "歯医者の予約はいつ", "arm": "words", "want": null, "shown": false, "answer": null, "source": null, "right": true}
+{"kind": "no_answer_far", "question": "歯医者の予約はいつ", "arm": "+ possibly related", "want": null, "shown": false, "answer": null, "source": null, "right": true}
+{"kind": "no_answer_far", "question": "ギターの弦の交換", "arm": "words", "want": null, "shown": false, "answer": null, "source": null, "right": true}
+{"kind": "no_answer_far", "question": "ギターの弦の交換", "arm": "+ possibly related", "want": null, "shown": false, "answer": null, "source": null, "right": true}
+{"kind": "no_answer_far", "question": "ピザ生地の作り方", "arm": "words", "want": null, "shown": false, "answer": null, "source": null, "right": true}
+{"kind": "no_answer_far", "question": "ピザ生地の作り方", "arm": "+ possibly related", "want": null, "shown": false, "answer": null, "source": null, "right": true}
+{"kind": "no_answer_far", "question": "my shoe size", "arm": "words", "want": null, "shown": false, "answer": null, "source": null, "right": true}
+{"kind": "no_answer_far", "question": "my shoe size", "arm": "+ possibly related", "want": null, "shown": false, "answer": null, "source": null, "right": true}
+{"kind": "no_answer_far", "question": "wifi password for the office", "arm": "words", "want": null, "shown": false, "answer": null, "source": null, "right": true}
+{"kind": "no_answer_far", "question": "wifi password for the office", "arm": "+ possibly related", "want": null, "shown": false, "answer": null, "source": null, "right": true}
+{"kind": "no_answer_far", "question": "when was the car last serviced", "arm": "words", "want": null, "shown": false, "answer": null, "source": null, "right": true}
+{"kind": "no_answer_far", "question": "when was the car last serviced", "arm": "+ possibly related", "want": null, "shown": false, "answer": null, "source": null, "right": true}
+{"kind": "no_answer_far", "question": "吹雪の日の雪かき当番", "arm": "words", "want": null, "shown": false, "answer": null, "source": null, "right": true}
+{"kind": "no_answer_far", "question": "吹雪の日の雪かき当番", "arm": "+ possibly related", "want": null, "shown": false, "answer": null, "source": null, "right": true}

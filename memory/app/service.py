@@ -12,7 +12,7 @@ import re
 from datetime import datetime
 from pathlib import Path
 
-from app import config, files, search
+from app import config, files, meaning, search
 from app.config import Agent
 from app.files import MemoryError_, ROOT_ID
 
@@ -189,6 +189,16 @@ def search_memory(agent: Agent, query: str, limit: int = 10, scope: str | None =
         out.append({**_public_meta(doc), "score": round(score, 3), "snippet": search.snippet(_body_for(agent, mid, doc.body), query)})
         if len(out) >= limit:
             break
+    return out + _possibly_related(agent, query, {x["id"] for x in out}, scope)
+
+
+def _possibly_related(agent: Agent, query: str, skip: set[str], scope: str | None = None) -> list[dict]:
+    """Notes that are close in meaning (optional, see meaning.py). Empty when the feature is off."""
+    out = []
+    for mid, text in meaning.related(query, lambda m: agent.can_read(m) and (not scope or files.scope_of(m) == scope), skip):
+        doc = files.try_load_doc(mid)
+        if doc:
+            out.append({**_public_meta(doc), "snippet": text.replace("\n", " "), "possibly_related": meaning.LABEL})
     return out
 
 
@@ -283,8 +293,11 @@ def get_context(agent: Agent, task: str, token_budget: int = 4000, project: str 
             used += estimate_tokens(cut)
         else:
             skipped.append({"id": mid, "why": c["why"], "tokens": cost})
+    related = _possibly_related(agent, task, set(candidates))
     return {"task": task, "token_budget": token_budget, "tokens_used": used,
             "loaded": loaded, "skipped_over_budget": skipped, "index": index,
+            **({"possibly_related": {"note": meaning.LABEL, "notes": [
+                {k: x[k] for k in ("id", "title", "summary", "snippet")} for x in related]}} if related else {}),
             "hint": "Use read_memory for skipped items, search_memory for anything else. "
                     "At the end of the session call wrap_up_session."}
 

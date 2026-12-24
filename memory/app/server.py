@@ -110,7 +110,9 @@ def read_memory(memory_id: MemoryId,
 @mcp.tool(annotations=RO)
 def search_memory(query: str, limit: Annotated[int, Field(ge=1, le=50)] = 10,
                   scope: Literal["index", "global", "domain", "project", "event"] | None = None) -> list[dict]:
-    """Full-text search (SQLite FTS5, works for Chinese/Japanese). Returns ids, versions and snippets."""
+    """Full-text search (SQLite FTS5, works for Chinese/Japanese). Returns ids, versions and snippets.
+
+    Entries with `possibly_related` did not match any word; they are only close in meaning. Ignore them if they do not help."""
     return _run("search_memory", query[:80], service.search_memory, query, limit, scope)
 
 

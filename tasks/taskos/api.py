@@ -29,7 +29,7 @@ class Ctx:
 
 
 def build(provider: auth.MemoryAuth) -> FastAPI:
-    api = FastAPI(title="Task OS", version="0.1.2", docs_url=None, redoc_url=None, openapi_url=None)
+    api = FastAPI(title="Task OS", version="0.2.0", docs_url=None, redoc_url=None, openapi_url=None)
 
     @api.exception_handler(TaskError)
     async def _task_error(_, e: TaskError):

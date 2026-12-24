@@ -21,6 +21,7 @@ DATA_DIR = Path(os.environ.get("MEMORY_DATA_DIR", "./data")).resolve()
 MEMORY_DIR = DATA_DIR / "memory"
 STATE_DIR = DATA_DIR / "state"
 CONFIG_FILE = Path(os.environ.get("MEMORY_CONFIG", "./config/agents.yaml")).resolve()
+MODEL_DIR = Path(os.environ["MEMORY_MODEL_DIR"]).resolve() if os.environ.get("MEMORY_MODEL_DIR") else None   # see meaning.py
 
 # Default long-term-rule paths: agents may only *propose* changes here; a human approves.
 DEFAULT_PROTECTED = ["MEMORY", "global/*"]

@@ -13,7 +13,7 @@ import sqlite3
 import threading
 from collections.abc import Callable
 
-from app import config, files
+from app import config, files, meaning
 
 CJK = r"぀-ヿ㐀-䶿一-鿿가-힯豈-﫿"
 _cjk_re = re.compile(f"([{CJK}])")
@@ -40,7 +40,7 @@ def _conn() -> sqlite3.Connection:
     return c
 
 
-def upsert(doc: files.Doc) -> None:
+def upsert(doc: files.Doc, related: bool = True) -> None:
     m = doc.meta
     kw = m.get("keywords") or []
     kw = " ".join(kw) if isinstance(kw, list) else str(kw)
@@ -49,18 +49,18 @@ def upsert(doc: files.Doc) -> None:
         c.execute("INSERT INTO docs VALUES (?,?,?,?,?,?,?)", (
             doc.id, files.scope_of(doc.id), m.get("domain") or "", m.get("status") or "active",
             _prep(str(m.get("title") or "")), _prep(kw), _prep(doc.body + "\n" + str(m.get("summary") or ""))))
+    if related:
+        meaning.upsert(doc)
 
 
 def rebuild() -> int:
     with _lock, _conn() as c:
         c.execute("DELETE FROM docs")
-    n = 0
-    for mid in files.iter_ids():
-        doc = files.try_load_doc(mid)
-        if doc:
-            upsert(doc)
-            n += 1
-    return n
+    docs = [d for d in map(files.try_load_doc, files.iter_ids()) if d]
+    for doc in docs:
+        upsert(doc, related=False)
+    meaning.rebuild(docs)
+    return len(docs)
 
 
 def _pieces(term: str) -> list[str]:

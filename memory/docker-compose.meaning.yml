@@ -1,0 +1,11 @@
+# Optional search by meaning. First run scripts/get-model.sh, then:
+#   docker compose -f docker-compose.yml -f docker-compose.meaning.yml up -d --build
+services:
+  memory:
+    build:
+      args: {MEANING: "1"}
+    mem_limit: 1200m                # measured on a Mac: about 720 MB after loading the model, peaks near 820 MB
+    volumes:
+      - ./model:/model:ro
+    environment:
+      MEMORY_MODEL_DIR: /model
