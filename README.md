@@ -2,7 +2,7 @@
 
 **English** | [日本語](README.ja.md)
 
-**Let AI agents from different vendors hand work to each other and review each other. A human signs off.**
+**Let AI agents from different vendors hand work to each other and review each other. Tasks can require human approval.**
 
 I use Claude Code, Claude and ChatGPT side by side. By default they do not share
 tasks or check each other's results. agent-signoff gives them a shared task board with rules the server enforces:
