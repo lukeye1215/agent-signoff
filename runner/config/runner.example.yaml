@@ -1,0 +1,30 @@
+# Copy to runner.yaml (git-ignored). No secrets in this file.
+runner_id: my-runner             # the Task OS agent this runner signs in as (role: worker)
+taskos_url: http://127.0.0.1:8781   # https is required for anything but localhost
+token_keychain_service: null     # macOS: Keychain item that holds the Task OS token (account = runner_id).
+                                 # null: read it from TASKOS_RUNNER_TOKEN. Not safe with a real agent on a Mac, see docs/SECURITY.md
+env: mac                         # free label; a task tagged env.<x> only runs where it matches
+capabilities: [python]           # a task tagged cap.<x> needs this
+executors: [dry-run]             # dry-run | claude-code | codex
+default_executor: null           # null: tasks must say agent.<executor>
+require_tag: runner              # tasks must opt in with this tag
+repos:
+  demo-app:                      # Task OS project -> local clone; work happens in separate git worktrees
+    path: ~/code/demo-app
+    base_branch: main
+    test_cmd: [python3, -m, unittest, discover, -q]   # the runner runs this itself after the agent
+    protected_paths: ["tests/**", "test_*.py"]        # the task is blocked if the agent changes these
+state_dir: ./state
+poll_seconds: 60
+lease_seconds: 1800
+renew_seconds: 300
+task_timeout: 2700
+claude_bin: claude
+claude_max_turns: 40
+claude_max_budget_usd: 5.0
+claude_oauth_token_keychain: null  # macOS: Keychain item with a `claude setup-token` token (account claude-setup-token)
+claude_isolation: seatbelt       # seatbelt (macOS) | container (you run the runner inside one) | none (refused)
+codex_bin: codex
+codex_isolation: none            # codex is refused until this is container
+require_tests: true
+allow_unsandboxed_tests: false   # true only when the runner itself runs in a disposable container
