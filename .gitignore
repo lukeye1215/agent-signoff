@@ -5,8 +5,9 @@ __pycache__/
 # runtime data, credentials and backups are never committed
 data/
 backups/
-config/*.yaml
-!config/agents.example.yaml
+**/config/*.yaml
+!**/config/*.example.yaml
+/runner/state/
 .env
 .env.*
 !.env.example

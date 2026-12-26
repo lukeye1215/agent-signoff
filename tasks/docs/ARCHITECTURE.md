@@ -54,5 +54,5 @@ Exact table: `taskos/state_machine.py`.
 - `memory_refs`: validated Memory OS ids. The agent reads them with its own Memory OS credentials.
 - After a task is accepted, the agent decides what is worth keeping long-term and follows the Memory OS protocol (read → update(expected_version) → read). Task OS never writes to Memory OS.
 
-## Future Agent Runner (not implemented)
-The REST API plus static tokens are the intended interface. A runner would poll `/api/me/tasks`, then claim with a lease, renew it, run in a git worktree, submit evidence, and honour `cancelled`. The data model already carries `max_runtime_seconds`, `budget`, `lease_expires_at` and `stalled` for this. There is deliberately **no** endpoint that executes commands.
+## Agent Runner
+The optional [runner](../../runner) uses the REST API with a static token. It polls `/api/me/tasks`, claims with a lease, renews it, runs an agent in a git worktree, submits evidence, and honours `cancelled`. Task OS itself deliberately has **no** endpoint that executes commands.

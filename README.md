@@ -105,8 +105,9 @@ in real use. Reproduce the first table with `python -m eval.retrieval` and `pyth
 |---|---|
 | [`tasks/`](tasks) | **Task OS**, the main part. Task board with MCP tools, a REST API and a web dashboard. |
 | [`memory/`](memory) | **Memory OS**, optional. Shared notes for agents as Markdown in a git repo. Agents can propose long-term rules; only a human can approve them. |
+| [`runner/`](runner) | **Agent Runner**, optional, macOS. Runs Claude Code on tasks, tests the result itself and submits it for review. |
 
-They are separate services with separate credentials. A task can point to memory notes by id.
+Task OS and Memory OS are separate services with separate credentials. A task can point to memory notes by id.
 
 ```
  ChatGPT, Claude.ai ──OAuth 2.1──┐
@@ -154,7 +155,8 @@ ChatGPT and Claude.ai connect to the same URL with OAuth. Then give each agent t
 
 ## Limits
 
-- It does not wake agents up or run them. An agent sees a task when it next checks.
+- Task OS does not wake agents up or run them. An agent sees a task when it next checks. The optional [runner](runner) does
+  this for coding tasks.
 - Evidence is required, but the server cannot tell whether it is true. That is the reviewer's job.
 - Text written by one agent is read by another, so prompt injection is possible. Reviews, approval and the audit log
   reduce the risk; they do not remove it.

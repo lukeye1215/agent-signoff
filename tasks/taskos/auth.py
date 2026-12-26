@@ -1,6 +1,6 @@
 """Task OS authentication (adapted from Memory OS v0.2.1; fully separate state, issuer and owner password).
 
-- static per-agent bearer tokens (CLI agents, future Agent Runner)
+- static per-agent bearer tokens (CLI agents, the Agent Runner)
 - OAuth 2.1 authorization server for web clients (DCR, PKCE S256, owner consent, hashed tokens bound to ONE
   agent profile, audience check, refresh rotation with reuse detection)
 - owner dashboard sessions (HttpOnly cookie + CSRF token)

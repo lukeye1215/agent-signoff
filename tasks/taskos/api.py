@@ -1,4 +1,4 @@
-"""REST API (FastAPI) for the dashboard and a future Agent Runner. Same service layer as MCP.
+"""REST API (FastAPI) for the dashboard and the Agent Runner. Same service layer as MCP.
 
 Auth: `Authorization: Bearer <token>` (static agent token or OAuth access token) or the owner's dashboard
 session cookie. Cookie-authenticated writes must send the session's CSRF token in `X-CSRF-Token`.
