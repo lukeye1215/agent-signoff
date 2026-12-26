@@ -107,8 +107,8 @@ Results stay on local branches named `runner/<task>-r<attempt>-<time>`; your che
 - The agent can reach any HTTPS server, because it needs the model API.
 - **Codex is refused by default.** Its own sandbox does not stop it from reading your files.
 - Linux needs a disposable container that you provide. I have not tested that.
-- The tests with a real Claude passed on my Mac on 2026-12-04 with an earlier private version. I have not repeated them on this
-  cleaned-up version yet.
+- Little real use so far. Both tests with a real Claude passed on 2026-12-26: it fixed a toy bug, and it ignored a hostile
+  instruction in the task text. Because Claude refused by itself, that run did not test the sandbox; the scripted agent does.
 - One task at a time. Finished worktrees are not cleaned up for you.
 - Apple has deprecated `sandbox-exec`. It still works, but run the tests again after a macOS update.
 
