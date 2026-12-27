@@ -90,7 +90,7 @@ Metadata lives per file (not per bullet). Per-entry provenance comes from git an
 1. `MEMORY.md` routing table `| memory | load | keywords | summary |`: `always` rows are loaded every time; keyword hits score +3 each.
 2. Every `domains/*` and `projects/*` file self-describes via front-matter `keywords` (+3 each) and its slug (+4), so a new project routes without editing the protected index. An explicit `project=` argument scores +50.
 3. FTS5 search on the task text adds a small bonus (and can surface events).
-4. Pack in order (always-load first, then score) until `token_budget` is used. A file that doesn't fit is truncated from the top (convention: put current state first) or listed in `skipped_over_budget`.
+4. Pack in order (always-load first, then score) until `token_budget` is used. A file that doesn't fit is shortened: it keeps its start (current state, up to a third) and its end (newest entries), and the middle is cut. With 300 tokens or less left, it is listed in `skipped_over_budget` instead.
 5. The response also contains the compact routing index so the agent knows what else exists.
 6. Optional: `possibly_related` lists up to 3 further notes that are close in meaning. They are shown with a snippet, not loaded.
 
@@ -143,6 +143,6 @@ Human-only (CLI, needs shell access to the server): approve/reject proposals, ro
 ## 7. Safety rules in code
 
 - **No delete**: there is no delete tool; empty content is refused; `status: archived` hides a file from default listing; git keeps everything.
-- **Secret guard**: writes and proposals containing private keys, `sk-…`, `AKIA…`, `ghp_…`, `xox?-…`, `AIza…`, or `password/api_key/token/密码 = …` are refused. It is a tripwire, not DLP — company confidential material is a policy rule in `global/rules`.
+- **Secret guard**: writes and proposals containing private keys, `sk-…`, `AKIA…`, `ghp_…`, `xox?-…`, `AIza…`, `password/api_key/token/密码 = …`, or a password in a Chinese or Japanese sentence (`口令是 …`, 6+ ASCII characters with a digit) are refused. It is a tripwire, not DLP — company confidential material is a policy rule in `global/rules`.
 - **Audit**: every tool call by an identified agent (success and failure) → `data/state/audit.jsonl`.
 - **Errors**: expected errors are returned verbatim to the agent; unexpected ones are logged and returned as "internal error" (no stack traces to clients).

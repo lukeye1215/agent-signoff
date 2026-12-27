@@ -1,5 +1,6 @@
 """Unit tests for the rules (no network)."""
 import threading
+import time
 
 import pytest
 
@@ -102,6 +103,35 @@ def test_secrets_refused(env):
             service.update_memory(env["claude-code"], "projects/sec", bad, expected_version=0)
 
 
+@pytest.mark.parametrize("text", [
+    "登录名 bench，口令是 Qingwa-7788-fake", "密码是Tanuki2231", "WiFi 密码是 88123456。", "密码是：Tanuki2231",
+    "口令为 `Qingwa_7788`", "密码现在是 “Tanuki#22”", "数据库密码已经改成了 Tanuki2231", "密码就是**Tanuki2231**",
+    "パスワードは Tanuki2231 です", "密码是 sha256Tanuki99", "密码是 20261203Tanuki"])
+def test_passwords_in_plain_chinese_are_refused(env, text):
+    a = env["claude-code"]
+    with pytest.raises(MemoryError_, match="refused"):
+        service.update_memory(a, "projects/sec", text, expected_version=0)
+    with pytest.raises(MemoryError_, match="refused"):
+        service.propose_memory(a, "global/rules", text, "r", mode="append")
+
+
+@pytest.mark.parametrize("text", [
+    "密码是必填项，至少 8 位", "口令是 6 位数字", "密码是用 scrypt 哈希保存的", "密码是 sha256 哈希，不存原文", "密码是 argon2id 存的",
+    "密码是 1Password 管理的", "密码是 2026-12-03 改的", "密码是 2026/12/03 改的", "密码为空时拒绝登录", "口令是 v0.2.10 才加的功能",
+    "密码不是 123456 这种弱口令就行", "owner 密码是 owner.json 里的哈希", "忘记密码的流程是 OAuth2.0 授权页", "パスワードは必須です",
+    "密码管理改成 passkey 登录", "密码重置邮件，编号是 T20260101-abc123"])
+def test_talking_about_passwords_is_not_refused(env, text):
+    assert service.update_memory(env["claude-code"], "projects/sec", text, expected_version=0)["version"] == 1
+
+
+@pytest.mark.parametrize("text", ["密码是" + " " * 90000, "密码是" + "'" * 90000, "密码" * 45000, "密码是" * 30000,
+                                  "密码是 " * 22000, "密码是" + "1." * 45000, "密码是" + "a" * 90000])
+def test_secret_check_is_fast_on_long_input(text):
+    start = time.perf_counter()
+    files.check_no_secrets(text)
+    assert time.perf_counter() - start < 2
+
+
 def test_no_delete_and_archive(env):
     a = env["claude-code"]
     service.update_memory(a, "projects/old", "old", expected_version=0)
@@ -190,6 +220,39 @@ def test_get_context_routing_and_budget(env):
     small = service.get_context(a, "单板 雪场 滑雪", token_budget=500)
     assert small["tokens_used"] <= 520
     assert any(x["truncated"] for x in small["loaded"]) or small["skipped_over_budget"]
+
+
+def _loaded(ctx, mid):
+    return next(x for x in ctx["loaded"] if x["id"] == mid)
+
+
+def test_a_cut_note_keeps_its_start_and_its_newest_entries(env):
+    """Agents append, so the newest facts are at the end. A cut used to drop exactly those."""
+    a = env["claude-code"]
+    log = "\n\n".join(f"## 2026-10-{d:02d}\n第{d}次训练：" + "基础练习和拉伸。" * 30 for d in range(1, 29))
+    service.update_memory(a, "domains/climbing", "# 抱石\n\n现状：稳定 V4。\n\n" + log, expected_version=0, keywords=["抱石"])
+    service.update_memory(a, "domains/climbing", "## 2026-12-24\n主攻线路改为北窗。", expected_version=1, mode="append")
+    ctx = service.get_context(a, "抱石", token_budget=2000)
+    x = _loaded(ctx, "domains/climbing")
+    assert x["truncated"] and "read_memory" in x["content"]
+    assert x["content"].startswith("# 抱石") and "现状：稳定 V4。" in x["content"]
+    assert x["content"].endswith("主攻线路改为北窗。\n")
+    assert "第28次" in x["content"] and "第10次" not in x["content"]      # the middle is what goes
+    assert ctx["tokens_used"] <= 2000
+    full = _loaded(service.get_context(a, "抱石", token_budget=20000), "domains/climbing")
+    assert not full["truncated"] and full["content"] == service.read_memory(a, "domains/climbing")["content"]
+
+
+def test_shorten_edge_cases():
+    entry = "2026-12-24 改为北窗。" + "细节" * 400
+    out = service.shorten("# 标题\n\n" + "旧" * 900 + "\n\n" + entry, 300)
+    assert out.startswith("# 标题") and "2026-12-24 改为北窗。" in out and "旧" not in out   # long last line: keep its start
+    one = service.shorten("甲乙" * 2000, 300)
+    assert one.count("甲乙") > 100 and one.rstrip().endswith("…")                           # a single line has no newer end
+    for text in ("word " * 3000, "中文\n" * 3000, "# t\n" + "中 a\n" * 3000, entry):
+        for limit in (120, 300, 1500):
+            out = service.shorten(text, limit)
+            assert service.estimate_tokens(out) <= limit and "read_memory" in out
 
 
 def test_wrap_up_session(env):

@@ -284,6 +284,14 @@ SECRET_PATTERNS = [
     (re.compile(r"\bxox[abprs]-[A-Za-z0-9-]{10,}"), "Slack token"),
     (re.compile(r"\bAIza[0-9A-Za-z_-]{30,}"), "Google API key"),
     (re.compile(r"(?i)(?:\b(?:password|passwd|pwd|api[_-]?key|secret|token)|密码|口令|パスワード)\s*[:=：]\s*\S{6,}"), "credential assignment"),
+    # "口令是 Abc-1234": no colon. The value must be 6+ ASCII characters with a digit, and not a date, a version or the
+    # name of a hash or tool, so that notes *about* passwords still pass. A value of letters only is not caught.
+    # The gaps are bounded: with \s* a long run of spaces took minutes to check.
+    (re.compile(r"""(?ix)(?:密码|口令|パスワード) [^\s，。；：、,.;:不]{0,6}? \s{0,3}
+                    (?:是|为|は|改成|改为|换成|设成|设为) 了? \s{0,3} [:：]? \s{0,3} ["'`“”‘’「『*]{0,4}
+                    (?! (?: \d{4}[-/.]\d{1,2}[-/.]\d{1,2} | v?\d+(?:\.\d+)+ | sha-?\d+ | md5 | argon2(?:id|i|d)? | pbkdf2
+                          | base64 | 1password | oauth[\d.]* ) [.,;)]* (?![!-~]) )
+                    (?=[!-~]*\d) [!-~]{6,}"""), "password in a sentence"),
 ]
 
 
