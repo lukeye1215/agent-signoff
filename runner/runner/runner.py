@@ -427,30 +427,35 @@ class Runner:
         return {"task_cancelled": "cancelled"}.get(reason, reason)
 
     def _fenced_submit(self, task_id, sup: Supervisor, result: dict, commit: str | None) -> str:
-        if sup.cancel.is_set():
-            return self._stopped(task_id, sup, None) or "cancelled"
-        try:
-            cur = self.client.get(task_id)
-        except TaskOSError as e:
-            return self._fail_safe(task_id, f"pre-submit read failed: {e}")
-        if cur.get("claimed_by") != self.cfg.runner_id or cur.get("claimed_at") != sup.claimed_at \
-                or cur["status"] != "running":
-            self.journal.clear()
-            return "ownership_lost"
-        self.journal.write(phase="submitting")
-        try:
-            self.client.submit(task_id, cur["version"], result)
-        except TaskOSError as e:
-            if e.code == "NETWORK" or e.status >= 500:      # ambiguous: did the server accept it?
-                try:
-                    t = self.client.get(task_id)
-                    if t["status"] == "review" and commit and commit in ((t.get("result") or {}).get("commits") or []):
-                        self.journal.clear()
-                        return "submitted"
-                except TaskOSError:
-                    pass
-                return "submit_unresolved"                   # journal kept; recovery reconciles
-            return self._fail_safe(task_id, f"submit rejected: {e}")
+        for attempt in range(3):               # a lease renewal can bump the version between the read and the submit
+            if sup.cancel.is_set():
+                return self._stopped(task_id, sup, None) or "cancelled"
+            try:
+                cur = self.client.get(task_id)
+            except TaskOSError as e:
+                return self._fail_safe(task_id, f"pre-submit read failed: {e}")
+            if cur.get("claimed_by") != self.cfg.runner_id or cur.get("claimed_at") != sup.claimed_at \
+                    or cur["status"] != "running":
+                self.journal.clear()
+                return "cancelled" if cur["status"] == "cancelled" else "ownership_lost"
+            self.journal.write(phase="submitting")
+            try:
+                self.client.submit(task_id, cur["version"], result)
+                break
+            except TaskOSError as e:
+                if e.code == "VERSION_CONFLICT" and attempt < 2:      # not accepted: check ownership again and retry
+                    continue
+                if e.code == "NETWORK" or e.status >= 500:      # ambiguous: did the server accept it?
+                    try:
+                        t = self.client.get(task_id)
+                        if t["status"] == "review" and commit \
+                                and commit in ((t.get("result") or {}).get("commits") or []):
+                            self.journal.clear()
+                            return "submitted"
+                    except TaskOSError:
+                        pass
+                    return "submit_unresolved"                   # journal kept; recovery reconciles
+                return self._fail_safe(task_id, f"submit rejected: {e}")
         self.journal.clear()
         return "submitted"
 
