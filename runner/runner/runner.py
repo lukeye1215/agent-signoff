@@ -275,7 +275,7 @@ class Runner:
     def execute(self, task_id: str, version: int, agent: str, sup: Supervisor) -> str:
         cfg = self.cfg
         try:
-            self.client.start(task_id, version)
+            self._start(task_id, version, sup)
             task = self.client.get(task_id)
             repo = cfg.repos[task["project"]]
             attempt = task["retry_count"]
@@ -284,7 +284,8 @@ class Runner:
             self.client.progress(task_id, f"runner {cfg.runner_id} started executor '{agent}' on branch {ws.branch}",
                                  next_action="wait for executor")
         except (TaskOSError, RuntimeError, KeyError) as e:
-            return self._fail_safe(task_id, f"setup failed: {e}")
+            return (self._stopped(task_id, sup, None) or self._no_longer_ours(task_id, sup)
+                    or self._fail_safe(task_id, f"setup failed: {e}"))
         tag = f"{task_id}-r{attempt}"
         wrapper = None
         ex = self.executor(agent)
@@ -383,6 +384,37 @@ class Runner:
         return self._fenced_submit(task_id, sup, result, c["commit"])
 
     # ------------------------------------------------------------------ helpers
+    def _start(self, task_id: str, version: int, sup: Supervisor) -> None:
+        """The supervisor already renews the lease here, and a renewal bumps the version `claim` returned. Retry with
+        the new version, but only while this is still our claim. The task is read again after the start."""
+        for attempt in range(3):
+            try:
+                self.client.start(task_id, version)
+                return
+            except TaskOSError as e:
+                if e.code != "VERSION_CONFLICT" or attempt == 2:
+                    raise
+                t = self.client.get(task_id)
+                if t["status"] != "claimed" or t.get("claimed_by") != self.cfg.runner_id \
+                        or t.get("claimed_at") != sup.claimed_at:
+                    raise
+                version = t["version"]
+
+    def _no_longer_ours(self, task_id: str, sup: Supervisor) -> str | None:
+        """Setup failed: was the task cancelled or taken away before the supervisor's next check?"""
+        try:
+            t = self.client.get(task_id)
+        except TaskOSError:
+            return None
+        if t["status"] == "cancelled":
+            outcome = "cancelled"
+        elif t.get("claimed_by") != self.cfg.runner_id or t.get("claimed_at") != sup.claimed_at:
+            outcome = "ownership_lost"
+        else:
+            return None
+        self.journal.clear()
+        return outcome
+
     def _stopped(self, task_id, sup: Supervisor, ws) -> str | None:
         if not sup.cancel.is_set():
             return None
