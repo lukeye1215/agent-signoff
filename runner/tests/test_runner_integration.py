@@ -15,6 +15,17 @@ def audit_actions(runner):
     return [json.loads(l)["action"] for l in (runner.cfg.state_dir / "audit.jsonl").read_text().splitlines()]
 
 
+def cancel(api, tid, reason="changed mind"):
+    """Cancel as the owner; read the task again if the runner changed its version in between."""
+    for attempt in range(5):
+        try:
+            return api["owner"]("POST", f"/tasks/{tid}/cancel",
+                                json={"expected_version": api["owner"].task(tid)["version"], "reason": reason})
+        except AssertionError as e:
+            if "VERSION_CONFLICT" not in str(e) or attempt == 4:
+                raise
+
+
 def test_dry_run_full_loop_with_revision_and_approval(api, make_runner, repo):
     tid = new_task(api, approval=True)
     r = make_runner()
@@ -139,7 +150,7 @@ def test_cancel_in_task_os_kills_execution(api, make_runner):
         if t["status"] == "running":
             break
         time.sleep(0.2)
-    api["owner"]("POST", f"/tasks/{tid}/cancel", json={"expected_version": t["version"], "reason": "changed mind"})
+    cancel(api, tid)
     th.join(20)
     assert res["o"] == "cancelled" and time.time() - t0 < 15
     assert r.journal.read() is None
@@ -154,15 +165,11 @@ def test_cancel_during_setup_is_reported_as_cancelled(api, make_runner, monkeypa
     monkeypatch.setattr(fake, "run", lambda ctx: ran.append(ctx))
     real_start = r.client.start
 
-    def cancel():
-        api["owner"]("POST", f"/tasks/{tid}/cancel",
-                     json={"expected_version": api["owner"].task(tid)["version"], "reason": "changed mind"})
-
     def start(*a):
         if when == "before_start":
-            cancel()
+            cancel(api, tid)
         res = real_start(*a)
-        cancel()
+        cancel(api, tid)
         return res
     monkeypatch.setattr(r.client, "start", start)
     assert r.run_once() == "cancelled"
@@ -249,8 +256,7 @@ def test_cancel_during_runner_tests(api, make_runner):
         if (r.cfg.state_dir / "logs").exists() and any("tests" in p.name for p in (r.cfg.state_dir / "logs").iterdir()):
             break
         time.sleep(0.1)
-    t = api["owner"].task(tid)
-    api["owner"]("POST", f"/tasks/{tid}/cancel", json={"expected_version": t["version"], "reason": "stop"})
+    cancel(api, tid)
     th.join(30)
     assert res["o"] == "cancelled" and time.time() - t0 < 25
     assert api["owner"].task(tid)["status"] == "cancelled" and not api["owner"].task(tid)["result_summary"]
@@ -306,6 +312,26 @@ def test_ambiguous_submit_is_reconciled(api, make_runner, monkeypatch):
     monkeypatch.setattr(r.client, "submit", submit)
     assert r.run_once() == "submitted"
     assert api["owner"].task(tid)["status"] == "review" and r.journal.read() is None
+
+
+@pytest.mark.parametrize("event,outcome,status", [("renewal", "submitted", "review"),
+                                                  ("cancel", "cancelled", "cancelled")])
+def test_task_changes_just_before_submit(api, make_runner, monkeypatch, event, outcome, status):
+    tid = new_task(api, tags=["runner", "agent.fake"])
+    r = make_runner(fake=FakeExecutor("fix"), renew_seconds=60)     # the only renewal is the one below
+    real_submit, versions = r.client.submit, []
+
+    def submit(task_id, version, result):
+        if not versions:                                            # after the runner read the version
+            r.client.renew(task_id, 120) if event == "renewal" else cancel(api, tid)
+        versions.append(version)
+        return real_submit(task_id, version, result)
+    monkeypatch.setattr(r.client, "submit", submit)
+    assert r.run_once() == outcome
+    assert len(versions) == (2 if event == "renewal" else 1)
+    t = api["owner"].task(tid)
+    assert t["status"] == status and bool(t["result_summary"]) == (event == "renewal")
+    assert r.journal.read() is None
 
 
 def test_outbound_text_is_redacted(api, make_runner, monkeypatch):
