@@ -102,6 +102,22 @@ def test_lease_renewed_during_long_execution(api, make_runner):
     assert sum(e["action"] == "renew_lease" for e in hist) >= 2
 
 
+def test_renewal_between_claim_and_start_is_not_an_error(api, make_runner, monkeypatch):
+    tid = new_task(api, tags=["runner", "agent.fake"])
+    r = make_runner(fake=FakeExecutor("fix"), renew_seconds=60)     # the only renewal is the one below
+    real_start, versions = r.client.start, []
+
+    def start(task_id, version):
+        if not versions:
+            r.client.renew(task_id, 120)                            # bumps the version the claim returned
+        versions.append(version)
+        return real_start(task_id, version)
+    monkeypatch.setattr(r.client, "start", start)
+    assert r.run_once() == "submitted"
+    assert len(versions) == 2 and versions[1] > versions[0]
+    assert api["owner"].task(tid)["status"] == "review"
+
+
 def test_timeout_kills_and_reports_failed(api, make_runner):
     tid = new_task(api, tags=["runner", "agent.fake"])
     r = make_runner(fake=FakeExecutor("fix", sleep=30), task_timeout=2)
@@ -127,6 +143,31 @@ def test_cancel_in_task_os_kills_execution(api, make_runner):
     th.join(20)
     assert res["o"] == "cancelled" and time.time() - t0 < 15
     assert r.journal.read() is None
+
+
+@pytest.mark.parametrize("when", ["before_start", "after_start"])
+def test_cancel_during_setup_is_reported_as_cancelled(api, make_runner, monkeypatch, when):
+    tid = new_task(api, tags=["runner", "agent.fake"])
+    fake = FakeExecutor("fix")
+    r = make_runner(fake=fake, renew_seconds=60)                    # the supervisor does not notice in time
+    ran = []
+    monkeypatch.setattr(fake, "run", lambda ctx: ran.append(ctx))
+    real_start = r.client.start
+
+    def cancel():
+        api["owner"]("POST", f"/tasks/{tid}/cancel",
+                     json={"expected_version": api["owner"].task(tid)["version"], "reason": "changed mind"})
+
+    def start(*a):
+        if when == "before_start":
+            cancel()
+        res = real_start(*a)
+        cancel()
+        return res
+    monkeypatch.setattr(r.client, "start", start)
+    assert r.run_once() == "cancelled"
+    assert not ran and r.journal.read() is None
+    assert api["owner"].task(tid)["status"] == "cancelled"
 
 
 def test_emergency_stop_now(api, make_runner):
