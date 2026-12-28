@@ -67,6 +67,37 @@ def estimate_tokens(text: str) -> int:
     return cjk + (len(text) - cjk) // 4 + 1
 
 
+CUT = "…[middle part cut — read_memory for full text]…"
+
+
+def shorten(text: str, limit: int) -> str:
+    """Fit a note into `limit` tokens: its start (current state, up to a third) and its end (agents append, so the
+    newest entries are there). The middle goes. Cuts between lines; only a last line that is too long is cut itself."""
+    def cost(s: str) -> float:
+        cjk = len(re.findall(f"[{search.CJK}]", s))
+        return cjk + (len(s) - cjk) / 4
+
+    lines = text.splitlines(keepends=True)
+    room = limit - cost(CUT) - 3           # 3: line breaks around the mark and rounding
+    start, used = 0, 0.0
+    while start < len(lines) and used + cost(lines[start]) <= room / 3:
+        used += cost(lines[start])
+        start += 1
+    end = len(lines)
+    while end > start and used + cost(lines[end - 1]) <= room:
+        end -= 1
+        used += cost(lines[end])
+    tail = "".join(lines[end:])
+    if not tail.strip():
+        last = next((x for x in reversed(lines[start:end]) if x.strip()), "").rstrip()
+        n = 0
+        while n < len(last) and used + cost(last[n]) <= room - 1:
+            used += cost(last[n])
+            n += 1
+        tail = last[:n] + "…\n"
+    return "".join(lines[:start]).rstrip() + f"\n{CUT}\n" + tail
+
+
 def _keep_manual_edit(mid: str) -> None:
     """Commit a change that a person made in the file itself, as a new version. So an agent that read the note before
     gets a conflict instead of overwriting it, and git keeps the text. Call with write_lock held."""
@@ -285,11 +316,8 @@ def get_context(agent: Agent, task: str, token_budget: int = 4000, project: str 
             loaded.append({"id": mid, "version": doc.version, "why": c["why"], "truncated": False, "content": content})
             used += cost
         elif remaining > 300:
-            # keep the head of the file (summary / rules / current state come first by convention)
-            ratio = remaining / cost
-            cut = content[: max(200, int(len(content) * ratio) - 50)]
-            loaded.append({"id": mid, "version": doc.version, "why": c["why"], "truncated": True,
-                           "content": cut + "\n…[truncated — read_memory for full text]"})
+            cut = shorten(content, remaining)
+            loaded.append({"id": mid, "version": doc.version, "why": c["why"], "truncated": True, "content": cut})
             used += estimate_tokens(cut)
         else:
             skipped.append({"id": mid, "why": c["why"], "tokens": cost})

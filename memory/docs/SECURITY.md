@@ -25,7 +25,7 @@ Every "Fixed"/"OK" item is covered by a test in `tests/` unless noted.
 | S11 | Container | Runs as uid 10001, with a read-only root filesystem, `cap_drop: ALL`, `no-new-privileges`, 512 MB memory and 128 pids. The port is bound to `127.0.0.1` only. | — | **Hardened** (verified: `CapEff=0`, writes to `/srv` fail). |
 | S12 | Persistence / backup | Data lives on bind mounts (`data/`, `config/`). A daily `git bundle` plus a state tarball is kept for 14 days. | — | Restore drill passed locally. Off-site copies are up to you. |
 | S13 | Stored prompt injection | Text one agent writes is later read by other agents as context. | Medium | **Open.** Partly mitigated: web clients can write only `projects/test-*` and `events/*`, rules need approval, and everything is audited and attributable. A content-trust label in `get_context` output is a candidate for later. |
-| S14 | Secret guard | It's regex-based and catches common key formats, not company-confidential prose. | Low | Open (by design a tripwire, not DLP) |
+| S14 | Secret guard | It's regex-based. It catches common key formats, `password: …`, and a password in a Chinese or Japanese sentence (`口令是 …`) if the value has a digit. It misses English sentences (`the password is …`), letters-only passwords in a sentence, and company-confidential prose. | Low | Open (by design a tripwire, not DLP) |
 | S15 | Static tokens don't expire | Claude Code and Codex tokens last until rotated. | Low | Open. Rotate with `add-agent <name>` (same name). Alternative: use the OAuth flow for CLI clients too. |
 
 ## OAuth 2.1 conformance check
